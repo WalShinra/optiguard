@@ -7,3 +7,7 @@ dist/
 build/
 .DS_Store
 *.tmp
+web/node_modules/
+web/.next/
+web/out/
+web/tsconfig.tsbuildinfo
