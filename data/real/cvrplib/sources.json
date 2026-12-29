@@ -1,0 +1,32 @@
+{
+  "source": "CVRPLIB (Capacitated Vehicle Routing Problem Library, PUC-Rio)",
+  "catalog_url": "https://galgos.inf.puc-rio.br/cvrplib/en/cvrp/instances",
+  "set": "Augerat et al. (1995) Set A",
+  "fetched_at": "2026-12-29T11:51:42+00:00",
+  "instances": {
+    "A-n32-k5": {
+      "vrp_file": "A-n32-k5.vrp",
+      "sol_file": "A-n32-k5.sol",
+      "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/4",
+      "sol_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/bks/4",
+      "vrp_sha256": "a78b232c927c745c71ca01e6176ea1d55d843f907d3c0c4ad7e353f6c154fdc1",
+      "sol_sha256": "a23da588e19d97533c94fb574ed42edfade007465d7448e4840885b0888404ca"
+    },
+    "A-n45-k6": {
+      "vrp_file": "A-n45-k6.vrp",
+      "sol_file": "A-n45-k6.sol",
+      "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/16",
+      "sol_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/bks/16",
+      "vrp_sha256": "ff64c809192e63a863d20d028246b3c695b393c2be6f321adc9e2b4e4408b894",
+      "sol_sha256": "9096a70bad3a523db0cff59911eeae3e961d76fa9ccc4580bf939c1756a6c958"
+    },
+    "A-n60-k9": {
+      "vrp_file": "A-n60-k9.vrp",
+      "sol_file": "A-n60-k9.sol",
+      "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/23",
+      "sol_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/bks/23",
+      "vrp_sha256": "57688ae10a174e1f27c1eb025f0268313d31d522c8d01548a22b3bada1194df3",
+      "sol_sha256": "4211e1e8b7cad6ab4df3c87cb2c9a0c15714a083d9c7cc25e129967c5c7e2e14"
+    }
+  }
+}

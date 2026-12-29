@@ -1,0 +1,210 @@
+"""Pydantic v2 data models for OptiGuard instances, audits, solves, and drift reports."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class DatasetMetadata(BaseModel):
+    """Provenance metadata attached to a loaded dataset."""
+
+    model_config = ConfigDict(extra="allow")
+
+    source: str = ""
+    source_url: str = ""
+    license: str = ""
+    citation: str = ""
+    dataset_version: str = ""
+    description: str = ""
+    start_timestamp: str = ""
+    end_timestamp: str = ""
+    fetched_at: str = ""
+
+
+class EnergySystemConfig(BaseModel):
+    """Physical fleet and battery parameters for the OPSD dispatch problem."""
+
+    installed_thermal_capacity_mw: float = Field(default=85000.0, gt=0)
+    battery_capacity_mwh: float = Field(default=8000.0, ge=0)
+    battery_max_power_mw: float = Field(default=2000.0, ge=0)
+    battery_efficiency: float = Field(default=0.90, gt=0, le=1.0)
+    battery_initial_soc_mwh: float = Field(default=4000.0, ge=0)
+
+
+class EnergyHourRecord(BaseModel):
+    """Single hourly observation from OPSD DE_LU."""
+
+    timestamp: str
+    load_mw: float | None = None
+    solar_mw: float | None = None
+    wind_mw: float | None = None
+    price_eur_mwh: float | None = None
+
+
+class EnergyDispatchInstance(BaseModel):
+    """Hourly economic dispatch and battery scheduling instance."""
+
+    domain: Literal["opsd"] = "opsd"
+    name: str
+    region: str = "DE_LU"
+    metadata: DatasetMetadata = Field(default_factory=DatasetMetadata)
+    system: EnergySystemConfig = Field(default_factory=EnergySystemConfig)
+    records: list[EnergyHourRecord]
+
+
+class CvrpNode(BaseModel):
+    """Single node in a TSPLIB/CVRPLIB instance."""
+
+    node_id: int
+    x: float
+    y: float
+    demand: int | None = None
+
+
+class CvrpSolution(BaseModel):
+    """Parsed Best Known Solution (.sol) from CVRPLIB.
+
+    Routes are stored using the .vrp node IDs (depot is usually 1, customers 2..N).
+    """
+
+    routes: list[list[int]]
+    cost: int
+    source_path: str | None = None
+
+
+class CvrpInstance(BaseModel):
+    """Capacitated Vehicle Routing Problem instance parsed from TSPLIB/CVRPLIB."""
+
+    domain: Literal["cvrp"] = "cvrp"
+    name: str
+    comment: str = ""
+    dimension: int
+    edge_weight_type: str = "EUC_2D"
+    capacity: int
+    num_vehicles: int | None = None
+    depot_id: int | None = None
+    nodes: list[CvrpNode]
+    bks: CvrpSolution | None = None
+    source_path: str | None = None
+
+
+class AuditFinding(BaseModel):
+    """Single data quality finding emitted by the pre-solve gate."""
+
+    code: str
+    severity: Literal["ERROR", "WARNING", "INFO"]
+    field: str
+    message: str
+    count: int = 1
+    samples: list[str] = Field(default_factory=list)
+
+
+class AuditReport(BaseModel):
+    """Structured pre-solve quality report for an OPSD or CVRP instance."""
+
+    domain: Literal["opsd", "cvrp"]
+    instance_name: str
+    status: Literal["PASS", "WARN", "FAIL"]
+    error_count: int
+    warning_count: int
+    findings: list[AuditFinding] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class EnergyHourSchedule(BaseModel):
+    """Hourly dispatch decision for OPSD."""
+
+    timestamp: str
+    load_mw: float
+    solar_mw: float
+    wind_mw: float
+    net_load_mw: float
+    thermal_mw: float
+    battery_charge_mw: float
+    battery_discharge_mw: float
+    battery_soc_mwh: float
+    curtailment_mw: float
+    price_eur_mwh: float
+    hourly_cost_eur: float
+
+
+class CvrpRouteDetail(BaseModel):
+    """Single vehicle route in a CVRP solution."""
+
+    vehicle_id: int
+    node_ids: list[int]
+    load: int
+    distance: int
+
+
+class SolveResult(BaseModel):
+    """Standardized output returned by all OPSD and CVRPLIB solvers."""
+
+    domain: Literal["opsd", "cvrp"]
+    instance_name: str
+    method: str
+    status: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "BLOCKED", "ERROR"]
+    feasible: bool
+    objective_value: float | None = None
+    objective_unit: str
+    solve_time_ms: float
+    bks_cost: float | None = None
+    gap_to_bks_pct: float | None = None
+    utilization_pct: float | None = None
+    routes: list[CvrpRouteDetail] = Field(default_factory=list)
+    schedule: list[EnergyHourSchedule] = Field(default_factory=list)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    audit_status: Literal["PASS", "WARN", "FAIL"] | None = None
+
+
+class DataDriftMetrics(BaseModel):
+    """Input distribution drift metrics between baseline and target instances."""
+
+    mean_demand_baseline: float
+    mean_demand_target: float
+    mean_demand_delta_pct: float
+    max_demand_baseline: float
+    max_demand_target: float
+    max_demand_delta_pct: float
+    demand_psi: float
+    missing_rate_baseline: float
+    missing_rate_target: float
+    missing_rate_delta: float
+    renewable_share_baseline: float | None = None
+    renewable_share_target: float | None = None
+    renewable_share_delta_pct_pts: float | None = None
+    mean_price_baseline: float | None = None
+    mean_price_target: float | None = None
+    mean_price_delta_pct: float | None = None
+
+
+class SolutionDriftMetrics(BaseModel):
+    """Solver outcome drift metrics between baseline and target instances."""
+
+    method: str
+    objective_baseline: float | None = None
+    objective_target: float | None = None
+    objective_delta_pct: float | None = None
+    solve_time_ms_baseline: float | None = None
+    solve_time_ms_target: float | None = None
+    solve_time_delta_pct: float | None = None
+    utilization_baseline_pct: float | None = None
+    utilization_target_pct: float | None = None
+    utilization_delta_pct_pts: float | None = None
+    gap_to_bks_baseline_pct: float | None = None
+    gap_to_bks_target_pct: float | None = None
+    gap_to_bks_delta_pct_pts: float | None = None
+
+
+class DriftReport(BaseModel):
+    """Combined data and solution drift report with alert status."""
+
+    domain: Literal["opsd", "cvrp"]
+    baseline_name: str
+    target_name: str
+    status: Literal["STABLE", "MODERATE_DRIFT", "HIGH_DRIFT"]
+    data_drift: DataDriftMetrics
+    solution_drift: SolutionDriftMetrics | None = None
+    alerts: list[str] = Field(default_factory=list)

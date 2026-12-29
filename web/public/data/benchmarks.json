@@ -1,0 +1,190 @@
+{
+  "generated_at": "2026-12-29T12:00:14+00:00",
+  "opsd": {
+    "summary": [
+      {
+        "instance": "de_lu_summer_2020",
+        "audit_status": "PASS",
+        "error_count": 0,
+        "warning_count": 0,
+        "greedy_cost_eur": 160389854.01,
+        "ortools_cost_eur": 159598917.65,
+        "savings_eur": 790936.36,
+        "savings_pct": 0.493,
+        "greedy_time_ms": 2.363,
+        "ortools_time_ms": 83.06,
+        "battery_cycles": 10.614
+      },
+      {
+        "instance": "de_lu_winter_2020",
+        "audit_status": "PASS",
+        "error_count": 0,
+        "warning_count": 0,
+        "greedy_cost_eur": 207116310.91,
+        "ortools_cost_eur": 206043841.77,
+        "savings_eur": 1072469.14,
+        "savings_pct": 0.518,
+        "greedy_time_ms": 2.045,
+        "ortools_time_ms": 66.122,
+        "battery_cycles": 9.145
+      },
+      {
+        "instance": "de_lu_raw_issues",
+        "audit_status": "FAIL",
+        "error_count": 1,
+        "warning_count": 1,
+        "greedy_cost_eur": null,
+        "ortools_cost_eur": null,
+        "savings_eur": null,
+        "savings_pct": null,
+        "greedy_time_ms": 0.0,
+        "ortools_time_ms": 0.0,
+        "battery_cycles": null
+      }
+    ],
+    "drift": {
+      "domain": "opsd",
+      "baseline_name": "de_lu_summer_2020",
+      "target_name": "de_lu_winter_2020",
+      "status": "HIGH_DRIFT",
+      "data_drift": {
+        "mean_demand_baseline": 48660.29,
+        "mean_demand_target": 60829.24,
+        "mean_demand_delta_pct": 25.01,
+        "max_demand_baseline": 64031.0,
+        "max_demand_target": 74204.0,
+        "max_demand_delta_pct": 15.89,
+        "demand_psi": 3.3251,
+        "missing_rate_baseline": 0.0,
+        "missing_rate_target": 0.0,
+        "missing_rate_delta": 0.0,
+        "renewable_share_baseline": 30.38,
+        "renewable_share_target": 42.62,
+        "renewable_share_delta_pct_pts": 12.24,
+        "mean_price_baseline": 26.05,
+        "mean_price_target": 32.47,
+        "mean_price_delta_pct": 24.67
+      },
+      "solution_drift": {
+        "method": "ortools",
+        "objective_baseline": 159598917.65,
+        "objective_target": 206043841.77,
+        "objective_delta_pct": 29.1,
+        "solve_time_ms_baseline": 83.06,
+        "solve_time_ms_target": 66.122,
+        "solve_time_delta_pct": -20.39,
+        "utilization_baseline_pct": 39.92,
+        "utilization_target_pct": 41.12,
+        "utilization_delta_pct_pts": 1.2,
+        "gap_to_bks_baseline_pct": null,
+        "gap_to_bks_target_pct": null,
+        "gap_to_bks_delta_pct_pts": null
+      },
+      "alerts": [
+        "High demand distribution shift (PSI=3.325 >= 0.25).",
+        "Mean demand shifted by +25.01%.",
+        "Renewable generation share shifted by +12.24 pct pts.",
+        "Optimal cost shifted by +29.10%."
+      ]
+    }
+  },
+  "cvrp": {
+    "summary": [
+      {
+        "instance": "A-n32-k5",
+        "dimension": 32,
+        "capacity": 100,
+        "num_vehicles": 5,
+        "audit_status": "PASS",
+        "bks_cost": 784,
+        "greedy_cost": 1145.0,
+        "greedy_gap_pct": 46.046,
+        "greedy_time_ms": 0.17,
+        "local_search_cost": 969.0,
+        "local_search_gap_pct": 23.597,
+        "local_search_time_ms": 8.668,
+        "ortools_cost": 784.0,
+        "ortools_gap_pct": 0.0,
+        "ortools_time_ms": 3012.081
+      },
+      {
+        "instance": "A-n45-k6",
+        "dimension": 45,
+        "capacity": 100,
+        "num_vehicles": 6,
+        "audit_status": "PASS",
+        "bks_cost": 944,
+        "greedy_cost": 1485.0,
+        "greedy_gap_pct": 57.309,
+        "greedy_time_ms": 0.305,
+        "local_search_cost": 1073.0,
+        "local_search_gap_pct": 13.665,
+        "local_search_time_ms": 33.138,
+        "ortools_cost": 1073.0,
+        "ortools_gap_pct": 13.665,
+        "ortools_time_ms": 3003.508
+      },
+      {
+        "instance": "A-n60-k9",
+        "dimension": 60,
+        "capacity": 100,
+        "num_vehicles": 9,
+        "audit_status": "PASS",
+        "bks_cost": 1354,
+        "greedy_cost": 1837.0,
+        "greedy_gap_pct": 35.672,
+        "greedy_time_ms": 0.588,
+        "local_search_cost": 1539.0,
+        "local_search_gap_pct": 13.663,
+        "local_search_time_ms": 63.01,
+        "ortools_cost": 1439.0,
+        "ortools_gap_pct": 6.278,
+        "ortools_time_ms": 3006.523
+      }
+    ],
+    "drift": {
+      "domain": "cvrp",
+      "baseline_name": "A-n32-k5",
+      "target_name": "A-n60-k9",
+      "status": "HIGH_DRIFT",
+      "data_drift": {
+        "mean_demand_baseline": 13.23,
+        "mean_demand_target": 14.05,
+        "mean_demand_delta_pct": 6.24,
+        "max_demand_baseline": 24.0,
+        "max_demand_target": 48.0,
+        "max_demand_delta_pct": 100.0,
+        "demand_psi": 0.3336,
+        "missing_rate_baseline": 0.0,
+        "missing_rate_target": 0.0,
+        "missing_rate_delta": 0.0,
+        "renewable_share_baseline": null,
+        "renewable_share_target": null,
+        "renewable_share_delta_pct_pts": null,
+        "mean_price_baseline": null,
+        "mean_price_target": null,
+        "mean_price_delta_pct": null
+      },
+      "solution_drift": {
+        "method": "ortools",
+        "objective_baseline": 784.0,
+        "objective_target": 1439.0,
+        "objective_delta_pct": 83.55,
+        "solve_time_ms_baseline": 3012.081,
+        "solve_time_ms_target": 3006.523,
+        "solve_time_delta_pct": -0.18,
+        "utilization_baseline_pct": 82.0,
+        "utilization_target_pct": 92.11,
+        "utilization_delta_pct_pts": 10.11,
+        "gap_to_bks_baseline_pct": 0.0,
+        "gap_to_bks_target_pct": 6.278,
+        "gap_to_bks_delta_pct_pts": 6.278
+      },
+      "alerts": [
+        "High demand distribution shift (PSI=0.334 >= 0.25).",
+        "Optimal cost shifted by +83.55%.",
+        "Gap to BKS shifted by +6.278 pct pts."
+      ]
+    }
+  }
+}
