@@ -114,8 +114,6 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
   const isBlocked = instance.audit.status === "FAIL";
   const greedyRes = instance.solvers.greedy;
   const ortoolsRes = instance.solvers.ortools;
-  const greedyBlocked = greedyRes.status === "BLOCKED" || isBlocked;
-  const ortoolsBlocked = ortoolsRes.status === "BLOCKED" || isBlocked;
 
   const hourlySeries: HourlyPoint[] = useMemo(() => {
     if (ortoolsRes.schedule.length > 0 && greedyRes.schedule.length > 0) {
@@ -171,6 +169,63 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           `${p.timestamp} (${(p.price_eur_mwh as number).toFixed(2)} EUR/MWh)`
       );
   }, [hourlySeries]);
+
+  const negativePriceIndices = useMemo(
+    () =>
+      hourlySeries
+        .filter((p) => p.price_eur_mwh !== null && p.price_eur_mwh < 0)
+        .map((p) => p.index),
+    [hourlySeries]
+  );
+
+  const missingPriceIndices = useMemo(
+    () =>
+      hourlySeries
+        .filter((p) => p.price_eur_mwh === null)
+        .map((p) => p.index),
+    [hourlySeries]
+  );
+
+  // Derive quick jump targets dynamically from the audit samples and series
+  const quickJumps = useMemo(() => {
+    const jumps: { index: number; hourCode: string; label: string }[] = [];
+
+    const firstMissing = missingPriceIndices[0];
+    if (firstMissing !== undefined) {
+      jumps.push({
+        index: firstMissing,
+        hourCode: `H${firstMissing + 1}`,
+        label: `Jump to NaN (H${firstMissing + 1})`,
+      });
+    }
+
+    const negFinding = instance.audit.findings.find(
+      (f) => f.code === "OPSD_NEGATIVE_PRICE"
+    );
+    let featuredNegIdx: number | undefined;
+    if (negFinding && negFinding.samples.length > 0) {
+      const lastSampleTs = negFinding.samples[negFinding.samples.length - 1].split(" ")[0];
+      const match = hourlySeries.find((p) => p.timestamp === lastSampleTs);
+      if (match) featuredNegIdx = match.index;
+    }
+    if (featuredNegIdx === undefined) {
+      featuredNegIdx = negativePriceIndices[0];
+    }
+    if (featuredNegIdx !== undefined) {
+      const priceVal = hourlySeries[featuredNegIdx]?.price_eur_mwh;
+      const priceText =
+        priceVal !== null && priceVal !== undefined
+          ? formatPriceEur(priceVal)
+          : "negative price";
+      jumps.push({
+        index: featuredNegIdx,
+        hourCode: `H${featuredNegIdx + 1}`,
+        label: `Jump to ${priceText} (H${featuredNegIdx + 1})`,
+      });
+    }
+
+    return jumps;
+  }, [hourlySeries, instance.audit.findings, missingPriceIndices, negativePriceIndices]);
 
   const SVG_W = 860;
   const SVG_H = 448;
@@ -263,21 +318,6 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
     [hourlySeries, priceDomain]
   );
 
-  const negativePriceIndices = useMemo(
-    () =>
-      hourlySeries
-        .filter((p) => p.price_eur_mwh !== null && p.price_eur_mwh < 0)
-        .map((p) => p.index),
-    [hourlySeries]
-  );
-  const missingPriceIndices = useMemo(
-    () =>
-      hourlySeries
-        .filter((p) => p.price_eur_mwh === null)
-        .map((p) => p.index),
-    [hourlySeries]
-  );
-
   const slotWidth = maxIndex > 0 ? PLOT_W / maxIndex : 4;
 
   function updateHourFromPointer(clientX: number) {
@@ -315,27 +355,22 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
       ? Math.min(100, (100 * greedySoc) / batteryCap)
       : 0;
 
-  const minRawPrice =
-    typeof instance.audit.summary.min_price_eur_mwh === "number"
-      ? formatPriceEur(instance.audit.summary.min_price_eur_mwh)
-      : "N/A";
-
   return (
-    <div className="space-y-5">
-      {/* Header + Dataset Selector + Open Typographic Band */}
-      <header className="space-y-4 border-b-2 border-rule-heavy pb-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="font-serif text-3xl font-medium tracking-tight text-ink">
+    <div className="space-y-8">
+      {/* Editorial Header + Underlined Dataset Switcher */}
+      <header className="space-y-6 border-b border-ink/20 pb-8">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
+              OPSD DE_LU · 168H ECONOMIC DISPATCH
+            </div>
+            <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
               Energy OPSD
             </h1>
-            <span className="font-mono text-xs text-slate">
-              Bidding Zone DE_LU / 168h Economic Dispatch
-            </span>
           </div>
 
           <div
-            className="flex flex-wrap gap-1"
+            className="flex flex-wrap items-center gap-6"
             role="group"
             aria-label="OPSD dataset"
           >
@@ -347,20 +382,27 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                   key={opt.key}
                   type="button"
                   onClick={() => handleDatasetSwitch(opt.key)}
-                  className="lab-control inline-flex items-center gap-2 px-3 py-1.5 font-mono text-xs font-medium"
-                  data-active={
-                    active && opt.key !== "de_lu_raw_issues"
-                      ? "accent"
-                      : active
-                        ? "true"
-                        : "false"
-                  }
                   aria-pressed={active}
+                  className={`relative inline-flex items-baseline gap-2 pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                    active
+                      ? "font-semibold text-ink"
+                      : "font-normal text-graphite hover:text-ink"
+                  }`}
                 >
                   <span>{opt.label}</span>
-                  <span className="text-[10px] opacity-75">{opt.tag}</span>
-                  {status === "FAIL" && !active && (
-                    <span className="font-semibold text-fail">FAIL</span>
+                  <span className="text-[10px] text-graphite">{opt.tag}</span>
+                  {status === "FAIL" && (
+                    <span className="text-[10px] font-semibold text-vermilion">
+                      FAIL
+                    </span>
+                  )}
+                  {active && (
+                    <span
+                      className={`absolute inset-x-0 bottom-0 h-[2px] ${
+                        status === "FAIL" ? "bg-vermilion" : "bg-cobalt"
+                      }`}
+                      aria-hidden="true"
+                    />
                   )}
                 </button>
               );
@@ -368,173 +410,193 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           </div>
         </div>
 
-        {/* Open Typographic Metric Band (no boxed cards, instant exact figures) */}
-        <div className="grid grid-cols-1 gap-y-4 border-t border-rule pt-4 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-rule">
-          <div className="lg:pr-6">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
-                OR-Tools LP Cost
-              </span>
-              <StatusBadge status={ortoolsRes.status} />
+        {/* Either Clean Single Gate Halt Banner (Raw Issues) OR Open 4-Col Metric Band */}
+        {isBlocked ? (
+          <section
+            aria-label="Pre-Solve Data Gate failure report"
+            className="border-t-2 border-vermilion bg-[rgba(185,28,28,0.04)] px-5 py-6"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <div className="space-y-1">
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-vermilion">
+                  PRE-SOLVE DATA GATE · HALTED
+                </div>
+                <h2 className="font-serif text-2xl font-normal text-ink sm:text-3xl">
+                  Solver execution halted on{" "}
+                  <span className="font-mono text-lg sm:text-xl">
+                    {instance.audit.instance_name}
+                  </span>
+                </h2>
+              </div>
+              <div className="font-mono text-xs font-semibold tabular-nums text-vermilion">
+                {instance.audit.error_count} ERROR ·{" "}
+                {instance.audit.warning_count} WARNING
+              </div>
             </div>
-            <div
-              className={`mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight tabular-nums xl:text-4xl ${
-                ortoolsBlocked ? "text-fail" : "text-accent"
-              }`}
-            >
-              {formatEur(ortoolsRes.objective_value)}
-            </div>
-            <div className="mt-1.5 font-mono text-xs text-slate tabular-nums">
-              {ortoolsBlocked
-                ? "Solver skipped (gate failed)"
-                : `LP optimal / ${ortoolsRes.solve_time_ms.toFixed(1)} ms`}
-            </div>
-          </div>
 
-          <div className="lg:px-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
-              Weekly Savings
-            </div>
-            <div
-              className={`mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight tabular-nums xl:text-4xl ${
-                isBlocked ? "text-fail" : "text-pass"
-              }`}
-            >
-              {formatEur(instance.comparison.savings_eur)}
-            </div>
-            <div className="mt-1.5 font-mono text-xs text-slate tabular-nums">
-              {instance.comparison.savings_pct !== null
-                ? `${instance.comparison.savings_pct.toFixed(3)}% vs greedy`
-                : "Solver skipped (gate failed)"}
-            </div>
-          </div>
+            <p className="mt-2 max-w-[68ch] text-sm text-graphite">
+              Both Greedy and OR-Tools stopped before dispatch because raw price
+              telemetry failed pre-solve integrity checks.
+            </p>
 
-          <div className="lg:px-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
-              Greedy Dispatch Cost
-            </div>
-            <div
-              className={`mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight tabular-nums xl:text-4xl ${
-                greedyBlocked ? "text-fail" : "text-ink"
-              }`}
-            >
-              {formatEur(greedyRes.objective_value)}
-            </div>
-            <div className="mt-1.5 font-mono text-xs text-slate tabular-nums">
-              {greedyBlocked
-                ? "Solver skipped (gate failed)"
-                : `No lookahead / ${greedyRes.solve_time_ms.toFixed(2)} ms`}
-            </div>
-          </div>
+            {/* Detailed Audit Findings */}
+            <div className="mt-5 grid gap-5 border-t border-ink/15 pt-5 md:grid-cols-2 md:divide-x md:divide-ink/15">
+              {instance.audit.findings.map((finding, idx) => {
+                const hiddenCount = Math.max(
+                  0,
+                  finding.count - finding.samples.length
+                );
+                const isNegativeFinding = finding.code === "OPSD_NEGATIVE_PRICE";
+                const displayedSamples =
+                  isNegativeFinding &&
+                  expandNegativeSamples &&
+                  allNegativePriceLabels.length >= finding.count
+                    ? allNegativePriceLabels
+                    : finding.samples;
 
-          <div className="lg:pl-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
-              Thermal Peak Shaving
+                return (
+                  <div
+                    key={finding.code}
+                    className={idx === 1 ? "md:pl-5" : ""}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-ink">
+                        {finding.code}
+                      </span>
+                      <StatusBadge status={finding.severity} />
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-graphite">
+                      {finding.message}
+                    </p>
+                    {displayedSamples.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                        {displayedSamples.map((sample) => (
+                          <span
+                            key={sample}
+                            className="border-b border-ink/25 pb-0.5 font-mono text-[10px] tabular-nums text-ink"
+                          >
+                            {sample}
+                          </span>
+                        ))}
+                        {hiddenCount > 0 && !expandNegativeSamples && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandNegativeSamples(true)}
+                            className="font-mono text-[10px] font-semibold text-ochre hover:underline"
+                          >
+                            +{hiddenCount} more
+                          </button>
+                        )}
+                        {isNegativeFinding &&
+                          expandNegativeSamples &&
+                          hiddenCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandNegativeSamples(false)}
+                              className="font-mono text-[10px] font-medium text-graphite hover:text-ink hover:underline"
+                            >
+                              Show 5
+                            </button>
+                          )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            <div
-              className={`mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight tabular-nums xl:text-4xl ${
-                isBlocked ? "text-fail" : "text-ink"
-              }`}
-            >
-              {peakSummary ? `${formatNumber(peakSummary.peakShavingMw)} MW` : "BLOCKED"}
+
+            {/* Quick Jump Buttons (H147, H156) */}
+            {quickJumps.length > 0 && (
+              <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-ink/15 pt-4">
+                <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                  Quick Jump:
+                </span>
+                {quickJumps.map((jump) => {
+                  const isCurrent = safeHourIndex === jump.index;
+                  return (
+                    <button
+                      key={jump.hourCode}
+                      type="button"
+                      onClick={() => setHourIndex(jump.index)}
+                      className="atlas-btn px-3 py-1.5 font-mono text-xs font-medium"
+                      data-active={isCurrent ? "true" : "false"}
+                      aria-pressed={isCurrent}
+                    >
+                      {jump.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        ) : (
+          <div className="grid grid-cols-1 gap-y-6 border-t border-ink/15 pt-6 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-ink/15">
+            <div className="lg:pr-6">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                  OR-Tools LP Cost
+                </span>
+                <StatusBadge status={ortoolsRes.status} />
+              </div>
+              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-cobalt">
+                {formatEur(ortoolsRes.objective_value)}
+              </div>
+              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                LP optimal · {ortoolsRes.solve_time_ms.toFixed(1)} ms
+              </div>
             </div>
-            <div className="mt-1.5 font-mono text-xs text-slate tabular-nums">
-              {peakSummary
-                ? `${peakSummary.peakShavingPct.toFixed(2)}% off ${formatNumber(peakSummary.greedyPeakThermalMw)} MW peak`
-                : `Min price: ${minRawPrice} / MWh`}
+
+            <div className="lg:px-6">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                Weekly Savings
+              </div>
+              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-forest">
+                {formatEur(instance.comparison.savings_eur)}
+              </div>
+              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                {instance.comparison.savings_pct !== null
+                  ? `${instance.comparison.savings_pct.toFixed(3)}% vs greedy`
+                  : "N/A"}
+              </div>
+            </div>
+
+            <div className="lg:px-6">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                Greedy Dispatch Cost
+              </div>
+              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
+                {formatEur(greedyRes.objective_value)}
+              </div>
+              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                No lookahead · {greedyRes.solve_time_ms.toFixed(2)} ms
+              </div>
+            </div>
+
+            <div className="lg:pl-6">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                Thermal Peak Shaving
+              </div>
+              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
+                {peakSummary
+                  ? `${formatNumber(peakSummary.peakShavingMw)} MW`
+                  : "N/A"}
+              </div>
+              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                {peakSummary
+                  ? `${peakSummary.peakShavingPct.toFixed(2)}% off ${formatNumber(peakSummary.greedyPeakThermalMw)} MW peak`
+                  : ""}
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </header>
 
-      {/* Data Gate Failure Ledger (shown directly on Raw Issues) */}
-      {isBlocked && (
-        <section
-          aria-label="Data Gate failure report"
-          className="border-y border-rule border-t-2 border-t-fail py-3.5"
-        >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <StatusBadge status="FAIL" size="md" />
-              <h2 className="text-sm font-semibold text-ink">
-                Pre-Solve Data Gate blocked execution on{" "}
-                <code className="font-mono text-xs">de_lu_raw_issues.json</code>
-              </h2>
-            </div>
-            <span className="font-mono text-xs font-semibold text-fail tabular-nums">
-              {instance.audit.error_count} ERROR / {instance.audit.warning_count} WARNING
-            </span>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2 md:divide-x md:divide-rule">
-            {instance.audit.findings.map((finding, idx) => {
-              const hiddenCount = Math.max(
-                0,
-                finding.count - finding.samples.length
-              );
-              const isNegativeFinding = finding.code === "OPSD_NEGATIVE_PRICE";
-              const displayedSamples =
-                isNegativeFinding &&
-                expandNegativeSamples &&
-                allNegativePriceLabels.length >= finding.count
-                  ? allNegativePriceLabels
-                  : finding.samples;
-
-              return (
-                <div
-                  key={finding.code}
-                  className={idx === 1 ? "md:pl-4" : ""}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-ink">
-                      {finding.code}
-                    </span>
-                    <StatusBadge status={finding.severity} />
-                  </div>
-                  <p className="mt-1 text-xs text-slate">{finding.message}</p>
-                  {displayedSamples.length > 0 && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {displayedSamples.map((sample) => (
-                        <span
-                          key={sample}
-                          className="border border-rule bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink tabular-nums"
-                        >
-                          {sample}
-                        </span>
-                      ))}
-                      {hiddenCount > 0 && !expandNegativeSamples && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandNegativeSamples(true)}
-                          className="border border-warn bg-warn/[0.08] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-warn hover:bg-warn/[0.15]"
-                        >
-                          +{hiddenCount} more
-                        </button>
-                      )}
-                      {isNegativeFinding && expandNegativeSamples && hiddenCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandNegativeSamples(false)}
-                          className="border border-rule bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate hover:text-ink"
-                        >
-                          Show 5
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Canvas-First Asymmetric Split: 2/3 Interactive 168h Curve + 1/3 Telemetry & Vertical SoC Gauge */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left 2/3: Interactive 168h Dual-Band SVG Chart */}
+      {/* Main 12-Col Layout: 8 cols Interactive 168h Chart + 4 cols Hourly Telemetry & Battery Gauge */}
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* Left 8 cols: Dual-Band 168h SVG Chart + Range Scrubber */}
         <section className="flex flex-col lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-rule py-2">
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/20 pb-2.5">
+            <div className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
               <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                 <span className="h-0.5 w-3.5 bg-ink" aria-hidden="true" />
                 Load (MW)
@@ -543,43 +605,50 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 type="button"
                 onClick={() => setShowNetLoad((v) => !v)}
                 className={`inline-flex items-center gap-1.5 ${
-                  showNetLoad ? "font-medium text-ink" : "text-slate line-through"
+                  showNetLoad
+                    ? "font-medium text-ink"
+                    : "text-graphite line-through"
                 }`}
                 aria-pressed={showNetLoad}
               >
-                <span className="h-0.5 w-3.5 bg-accent" aria-hidden="true" />
+                <span className="h-0.5 w-3.5 bg-cobalt" aria-hidden="true" />
                 Net Load
               </button>
               <button
                 type="button"
                 onClick={() => setShowWind((v) => !v)}
                 className={`inline-flex items-center gap-1.5 ${
-                  showWind ? "font-medium text-ink" : "text-slate line-through"
+                  showWind
+                    ? "font-medium text-ink"
+                    : "text-graphite line-through"
                 }`}
                 aria-pressed={showWind}
               >
-                <span className="h-0.5 w-3.5 bg-pass" aria-hidden="true" />
+                <span className="h-0.5 w-3.5 bg-forest" aria-hidden="true" />
                 Wind
               </button>
               <button
                 type="button"
                 onClick={() => setShowSolar((v) => !v)}
                 className={`inline-flex items-center gap-1.5 ${
-                  showSolar ? "font-medium text-ink" : "text-slate line-through"
+                  showSolar
+                    ? "font-medium text-ink"
+                    : "text-graphite line-through"
                 }`}
                 aria-pressed={showSolar}
               >
-                <span className="h-0.5 w-3.5 bg-warn" aria-hidden="true" />
+                <span className="h-0.5 w-3.5 bg-ochre" aria-hidden="true" />
                 Solar
               </button>
             </div>
-            <div className="font-mono text-[11px] text-slate tabular-nums">
+            <div className="font-mono text-[11px] tabular-nums text-graphite">
               {instance.metadata.start_timestamp.slice(0, 10)} to{" "}
-              {instance.metadata.end_timestamp.slice(0, 10)} (hover or drag to scrub)
+              {instance.metadata.end_timestamp.slice(0, 10)} (hover or drag to
+              scrub)
             </div>
           </div>
 
-          <div className="lab-graph-paper border-b border-rule p-2 sm:p-3">
+          <div className="atlas-canvas border-b border-ink/15 py-2">
             <svg
               ref={svgRef}
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -613,7 +682,8 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                       y1={TOP_Y0}
                       x2={x}
                       y2={TOP_Y0 + TOP_H}
-                      stroke="#E2E8F0"
+                      stroke="#151412"
+                      strokeOpacity={0.1}
                       strokeWidth={1}
                     />
                     <line
@@ -621,14 +691,15 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                       y1={BOT_Y0}
                       x2={x}
                       y2={BOT_Y0 + BOT_H}
-                      stroke="#E2E8F0"
+                      stroke="#151412"
+                      strokeOpacity={0.1}
                       strokeWidth={1}
                     />
                     {day < 7 && (
                       <text
                         x={x + 4}
                         y={BOT_Y0 + BOT_H + 18}
-                        className="fill-slate font-mono text-[10px]"
+                        className="fill-graphite font-mono text-[10px]"
                       >
                         D{day + 1} ({day * 24}h)
                       </text>
@@ -648,14 +719,15 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                       y1={y}
                       x2={PAD_L + PLOT_W}
                       y2={y}
-                      stroke="#F1F5F9"
+                      stroke="#151412"
+                      strokeOpacity={0.07}
                       strokeWidth={1}
                     />
                     <text
                       x={PAD_L - 8}
                       y={y + 3}
                       textAnchor="end"
-                      className="fill-slate font-mono text-[10px]"
+                      className="fill-graphite font-mono text-[10px]"
                     >
                       {val / 1000}k
                     </text>
@@ -666,7 +738,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
               <text
                 x={PAD_L}
                 y={TOP_Y0 - 7}
-                className="fill-slate font-mono text-[10px] font-semibold uppercase"
+                className="fill-graphite font-mono text-[10px] font-medium uppercase tracking-[0.06em]"
               >
                 Power Profile (MW)
               </text>
@@ -693,7 +765,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 <path
                   d={netLoadPath}
                   fill="none"
-                  stroke="#0052CC"
+                  stroke="#1D4ED8"
                   strokeWidth={1.75}
                   strokeDasharray="4 2"
                 />
@@ -702,7 +774,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 <path
                   d={loadPath}
                   fill="none"
-                  stroke="#0F1115"
+                  stroke="#151412"
                   strokeWidth={2}
                 />
               )}
@@ -713,7 +785,8 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 width={PLOT_W}
                 height={TOP_H}
                 fill="none"
-                stroke="#CBD5E1"
+                stroke="#151412"
+                strokeOpacity={0.22}
                 strokeWidth={1}
               />
 
@@ -721,7 +794,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
               <text
                 x={PAD_L}
                 y={BOT_Y0 - 8}
-                className="fill-slate font-mono text-[10px] font-semibold uppercase"
+                className="fill-graphite font-mono text-[10px] font-medium uppercase tracking-[0.06em]"
               >
                 Day-Ahead Price (EUR/MWh)
               </text>
@@ -733,7 +806,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                   width={PLOT_W}
                   height={BOT_Y0 + BOT_H - zeroPriceY}
                   fill="#B45309"
-                  opacity={0.09}
+                  opacity={0.08}
                 />
               )}
 
@@ -765,7 +838,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                     width={Math.max(6, slotWidth)}
                     height={BOT_H}
                     fill="#B91C1C"
-                    opacity={0.25}
+                    opacity={0.24}
                   />
                 </g>
               ))}
@@ -785,7 +858,8 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                         y1={y}
                         x2={PAD_L + PLOT_W}
                         y2={y}
-                        stroke={priceTick === 0 ? "#475569" : "#F1F5F9"}
+                        stroke={priceTick === 0 ? "#5C5852" : "#151412"}
+                        strokeOpacity={priceTick === 0 ? 0.65 : 0.08}
                         strokeWidth={priceTick === 0 ? 1.1 : 1}
                         strokeDasharray={priceTick === 0 ? "3 3" : undefined}
                       />
@@ -793,7 +867,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                         x={PAD_L - 8}
                         y={y + 3}
                         textAnchor="end"
-                        className="fill-slate font-mono text-[10px]"
+                        className="fill-graphite font-mono text-[10px]"
                       >
                         {tickLabel}
                       </text>
@@ -805,7 +879,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 <path
                   d={pricePath}
                   fill="none"
-                  stroke="#0F1115"
+                  stroke="#151412"
                   strokeWidth={1.75}
                 />
               )}
@@ -816,7 +890,8 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 width={PLOT_W}
                 height={BOT_H}
                 fill="none"
-                stroke="#CBD5E1"
+                stroke="#151412"
+                strokeOpacity={0.22}
                 strokeWidth={1}
               />
 
@@ -828,7 +903,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                     y1={TOP_Y0}
                     x2={xForIndex(safeHourIndex)}
                     y2={BOT_Y0 + BOT_H}
-                    stroke="#0052CC"
+                    stroke="#1D4ED8"
                     strokeWidth={1.5}
                   />
                   {currentHour.load_mw !== null && (
@@ -836,7 +911,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                       cx={xForIndex(safeHourIndex)}
                       cy={yForPower(currentHour.load_mw)}
                       r={4}
-                      fill="#0052CC"
+                      fill="#1D4ED8"
                       stroke="#FFFFFF"
                       strokeWidth={1.5}
                     />
@@ -846,7 +921,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                       cx={xForIndex(safeHourIndex)}
                       cy={yForPrice(currentHour.price_eur_mwh)}
                       r={4}
-                      fill="#0052CC"
+                      fill="#1D4ED8"
                       stroke="#FFFFFF"
                       strokeWidth={1.5}
                     />
@@ -857,28 +932,33 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           </div>
 
           {/* Accessible Native Range Scrubber */}
-          <div className="border-b border-rule py-3">
+          <div className="border-b border-ink/15 py-3.5">
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="opsd-hour-scrubber"
-                className="font-mono text-xs font-semibold text-ink tabular-nums"
+                className="font-mono text-xs font-semibold tabular-nums text-ink"
               >
                 Hour {safeHourIndex + 1} / {hourlySeries.length} (
-                {currentHour ? formatShortTimestamp(currentHour.timestamp) : "N/A"})
+                {currentHour
+                  ? formatShortTimestamp(currentHour.timestamp)
+                  : "N/A"}
+                )
               </label>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setHourIndex((h) => Math.max(0, h - 1))}
-                  className="lab-control px-2.5 py-0.5 font-mono text-xs"
+                  className="atlas-btn px-2.5 py-0.5 font-mono text-xs"
                   aria-label="Previous hour"
                 >
                   -1h
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHourIndex((h) => Math.min(maxIndex, h + 1))}
-                  className="lab-control px-2.5 py-0.5 font-mono text-xs"
+                  onClick={() =>
+                    setHourIndex((h) => Math.min(maxIndex, h + 1))
+                  }
+                  className="atlas-btn px-2.5 py-0.5 font-mono text-xs"
                   aria-label="Next hour"
                 >
                   +1h
@@ -898,7 +978,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                   : `Hour ${safeHourIndex + 1}`
               }
               onChange={(e) => setHourIndex(Number(e.target.value))}
-              className="lab-scrubber"
+              className="atlas-scrubber"
               style={
                 {
                   "--slider-progress": sliderProgressPct,
@@ -908,12 +988,15 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           </div>
         </section>
 
-        {/* Right 1/3: Hourly Telemetry + Animated Vertical Battery SoC Gauge */}
-        <aside className="flex flex-col gap-5 lg:col-span-4 lg:border-l lg:border-rule lg:pl-6">
+        {/* Right 4 cols: Hourly Telemetry + Battery SoC Gauge */}
+        <aside className="flex flex-col gap-6 lg:col-span-4 lg:border-l lg:border-ink/15 lg:pl-6">
           {/* Hourly Grid Telemetry */}
-          <section aria-label="Hourly grid telemetry" className="border-b border-rule pb-4">
-            <div className="mb-3 flex items-center justify-between border-b border-rule pb-2">
-              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+          <section
+            aria-label="Hourly grid telemetry"
+            className="border-b border-ink/15 pb-5"
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-ink/20 pb-2">
+              <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
                 Hour {safeHourIndex + 1} Telemetry
               </h2>
               <StatusBadge status={instance.audit.status} />
@@ -922,38 +1005,42 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             {currentHour ? (
               <dl className="space-y-2 font-mono text-xs tabular-nums">
                 <div className="flex justify-between">
-                  <dt className="text-slate">Timestamp</dt>
+                  <dt className="text-graphite">Timestamp</dt>
                   <dd className="font-semibold text-ink">
                     {formatShortTimestamp(currentHour.timestamp)}
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate">Total Load</dt>
+                  <dt className="text-graphite">Total Load</dt>
                   <dd className="text-ink">
                     {formatNumber(currentHour.load_mw, 0)} MW
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate">Solar / Wind</dt>
+                  <dt className="text-graphite">Solar / Wind</dt>
                   <dd className="text-ink">
                     {formatNumber(currentHour.solar_mw, 0)} /{" "}
                     {formatNumber(currentHour.wind_mw, 0)} MW
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate">Net Load</dt>
-                  <dd className="font-semibold text-accent">
+                  <dt className="text-graphite">Net Load</dt>
+                  <dd className="font-semibold text-cobalt">
                     {formatNumber(currentHour.net_load_mw, 0)} MW
                   </dd>
                 </div>
-                <div className="flex justify-between border-t border-rule pt-2">
-                  <dt className="text-slate">Day-Ahead Price</dt>
+                <div className="flex justify-between border-t border-ink/15 pt-2">
+                  <dt className="text-graphite">Day-Ahead Price</dt>
                   {currentHour.price_eur_mwh === null ? (
-                    <dd className="font-semibold text-fail">MISSING (NaN)</dd>
+                    <dd className="font-semibold text-vermilion">
+                      MISSING (NaN)
+                    </dd>
                   ) : (
                     <dd
                       className={`font-semibold ${
-                        currentHour.price_eur_mwh < 0 ? "text-warn" : "text-ink"
+                        currentHour.price_eur_mwh < 0
+                          ? "text-ochre"
+                          : "text-ink"
                       }`}
                     >
                       {formatPriceEur(currentHour.price_eur_mwh)} / MWh
@@ -962,57 +1049,57 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 </div>
               </dl>
             ) : (
-              <p className="text-xs text-slate">No hourly telemetry loaded.</p>
+              <p className="text-xs text-graphite">No hourly telemetry loaded.</p>
             )}
           </section>
 
-          {/* Animated Vertical Battery SoC Gauge + Hourly Dispatch */}
-          <section aria-label="Battery state of charge and dispatch" className="border-b border-rule pb-5">
-            <div className="mb-3 flex items-center justify-between border-b border-rule pb-2">
-              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+          {/* Vertical Battery SoC Gauge + Hourly Dispatch */}
+          <section
+            aria-label="Battery state of charge and dispatch"
+            className="border-b border-ink/15 pb-5"
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-ink/20 pb-2">
+              <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
                 Battery SoC &amp; Dispatch
               </h2>
-              <span className="font-mono text-[11px] text-slate tabular-nums">
+              <span className="font-mono text-[11px] tabular-nums text-graphite">
                 Cap {formatNumber(batteryCap)} MWh
               </span>
             </div>
 
             {currentHour?.greedy && currentHour?.ortools ? (
-              <div className="grid grid-cols-[124px_1fr] gap-4">
-                {/* Vertical Animated Battery SoC Column Gauge */}
+              <div className="grid grid-cols-[120px_1fr] gap-4">
+                {/* Vertical Battery SoC Column Gauge */}
                 <div className="flex flex-col items-start">
-                  <div className="flex h-44 w-full items-end gap-3 border border-rule lab-graph-paper p-2.5">
-                    {/* Scale labels */}
-                    <div className="flex h-full flex-col justify-between font-mono text-[9px] text-slate tabular-nums">
+                  <div className="atlas-canvas flex h-44 w-full items-end gap-3 border border-ink/15 p-2.5">
+                    <div className="flex h-full flex-col justify-between font-mono text-[9px] tabular-nums text-graphite">
                       <span>100%</span>
                       <span>50%</span>
                       <span>0%</span>
                     </div>
 
-                    {/* OR-Tools vertical column */}
                     <div className="flex h-full flex-1 flex-col items-center justify-end">
-                      <div className="relative flex h-full w-full items-end border border-rule bg-surface">
+                      <div className="relative flex h-full w-full items-end border border-ink/20 bg-paper">
                         <div
-                          className="lab-bar w-full bg-accent"
+                          className="atlas-bar w-full bg-cobalt"
                           style={{ height: `${ortoolsSocPct}%` }}
                           aria-label={`OR-Tools battery state of charge ${Math.round(ortoolsSocPct)} percent`}
                         />
                       </div>
                     </div>
 
-                    {/* Greedy reference vertical column */}
                     <div className="flex h-full w-4 flex-col items-center justify-end">
-                      <div className="relative flex h-full w-full items-end border border-rule bg-surface">
+                      <div className="relative flex h-full w-full items-end border border-ink/20 bg-paper">
                         <div
-                          className="lab-bar w-full bg-slate"
+                          className="atlas-bar w-full bg-graphite"
                           style={{ height: `${greedySocPct}%` }}
                           aria-label={`Greedy static battery state of charge ${Math.round(greedySocPct)} percent`}
                         />
                       </div>
                     </div>
                   </div>
-                  <div className="mt-1.5 flex w-full justify-between font-mono text-[10px] text-slate tabular-nums">
-                    <span className="font-semibold text-accent">
+                  <div className="mt-1.5 flex w-full justify-between font-mono text-[10px] tabular-nums text-graphite">
+                    <span className="font-semibold text-cobalt">
                       OR {Math.round(ortoolsSocPct)}%
                     </span>
                     <span>GR {Math.round(greedySocPct)}%</span>
@@ -1021,8 +1108,8 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
 
                 {/* Hourly Dispatch Comparison */}
                 <div className="flex flex-col justify-between space-y-3 font-mono text-xs tabular-nums">
-                  <div className="border-l-2 border-accent pl-3">
-                    <div className="text-[10px] font-semibold uppercase text-accent">
+                  <div className="border-l-2 border-cobalt pl-3">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-cobalt">
                       OR-Tools LP
                     </div>
                     <div className="mt-0.5 text-base font-semibold text-ink">
@@ -1035,7 +1122,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                           ? `Disch -${formatNumber(currentHour.ortools.battery_discharge_mw, 0)} MW`
                           : "Battery idle"}
                     </div>
-                    <div className="mt-1 text-[11px] text-slate">
+                    <div className="mt-1 text-[11px] text-graphite">
                       SoC: {formatNumber(ortoolsSoc, 0)} MWh
                     </div>
                     <div className="text-[11px] font-semibold text-ink">
@@ -1043,14 +1130,14 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                     </div>
                   </div>
 
-                  <div className="border-l-2 border-rule pl-3">
-                    <div className="text-[10px] font-semibold uppercase text-slate">
+                  <div className="border-l-2 border-ink/20 pl-3">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-graphite">
                       Greedy Baseline
                     </div>
                     <div className="mt-0.5 text-base font-semibold text-ink">
                       {formatNumber(currentHour.greedy.thermal_mw, 0)} MW
                     </div>
-                    <div className="text-[11px] text-slate">Battery idle</div>
+                    <div className="text-[11px] text-graphite">Battery idle</div>
                     <div className="mt-1 text-[11px] font-medium text-ink">
                       {formatEur(currentHour.greedy.hourly_cost_eur)} / hr
                     </div>
@@ -1058,54 +1145,41 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3 border-l-2 border-fail pl-3 text-xs">
-                <p className="font-mono font-semibold text-fail">
-                  SOLVER SKIPPED (GATE FAILED)
+              <div className="space-y-2 border-l-2 border-vermilion pl-3 text-xs">
+                <p className="font-mono font-semibold text-vermilion">
+                  DISPATCH NOT COMPUTED
                 </p>
-                <p className="leading-relaxed text-slate">
-                  Both Greedy and OR-Tools stopped before dispatch due to{" "}
-                  <code className="font-mono text-ink">OPSD_MISSING_VALUE</code>{" "}
-                  at 2020-03-29 02:00 UTC and 03:00 UTC.
+                <p className="leading-relaxed text-graphite">
+                  Battery schedule is unavailable while the Pre-Solve Data Gate
+                  is in FAIL state. Use the quick jump controls above to inspect
+                  missing or negative price hours.
                 </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setHourIndex(146)}
-                    className="lab-control px-2.5 py-1 font-mono text-[11px] font-medium"
-                  >
-                    Jump to NaN (H147)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHourIndex(155)}
-                    className="lab-control px-2.5 py-1 font-mono text-[11px] font-medium"
-                  >
-                    Jump to -€10.87 (H156)
-                  </button>
-                </div>
               </div>
             )}
           </section>
 
           {/* System Parameters */}
-          <section aria-label="Storage and fleet constraints" className="font-mono text-xs tabular-nums">
-            <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate">
+          <section
+            aria-label="Storage and fleet constraints"
+            className="font-mono text-xs tabular-nums"
+          >
+            <h2 className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
               System Constraints
             </h2>
-            <dl className="grid grid-cols-2 gap-y-1.5">
-              <dt className="text-slate">Thermal Cap</dt>
+            <dl className="grid grid-cols-2 gap-y-2">
+              <dt className="text-graphite">Thermal Cap</dt>
               <dd className="text-right text-ink">
                 {formatNumber(instance.system.installed_thermal_capacity_mw)} MW
               </dd>
-              <dt className="text-slate">Battery Cap</dt>
+              <dt className="text-graphite">Battery Cap</dt>
               <dd className="text-right text-ink">
                 {formatNumber(instance.system.battery_capacity_mwh)} MWh
               </dd>
-              <dt className="text-slate">Max Power</dt>
+              <dt className="text-graphite">Max Power</dt>
               <dd className="text-right text-ink">
                 {formatNumber(instance.system.battery_max_power_mw)} MW
               </dd>
-              <dt className="text-slate">Efficiency</dt>
+              <dt className="text-graphite">Efficiency</dt>
               <dd className="text-right text-ink">
                 {Math.round(instance.system.battery_efficiency * 100)}%
               </dd>

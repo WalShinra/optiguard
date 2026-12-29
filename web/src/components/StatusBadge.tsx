@@ -3,11 +3,7 @@ interface StatusBadgeProps {
   size?: "sm" | "md";
 }
 
-function getStatusClasses(status: string): {
-  text: string;
-  border: string;
-  bg: string;
-} {
+function getStatusColor(status: string): string {
   const upper = status.toUpperCase();
   if (
     upper === "PASS" ||
@@ -15,46 +11,34 @@ function getStatusClasses(status: string): {
     upper === "FEASIBLE" ||
     upper === "STABLE"
   ) {
-    return {
-      text: "text-pass",
-      border: "border-pass",
-      bg: "bg-pass/[0.06]",
-    };
+    return "text-forest";
   }
-  if (upper === "WARN" || upper === "WARNING" || upper === "MODERATE_DRIFT") {
-    return {
-      text: "text-warn",
-      border: "border-warn",
-      bg: "bg-warn/[0.06]",
-    };
+  if (
+    upper === "WARN" ||
+    upper === "WARNING" ||
+    upper === "MODERATE_DRIFT" ||
+    upper === "HIGH_DRIFT"
+  ) {
+    return "text-ochre";
   }
   if (
     upper === "FAIL" ||
     upper === "ERROR" ||
     upper === "BLOCKED" ||
-    upper === "INFEASIBLE" ||
-    upper === "HIGH_DRIFT"
+    upper === "INFEASIBLE"
   ) {
-    return {
-      text: "text-fail",
-      border: "border-fail",
-      bg: "bg-fail/[0.06]",
-    };
+    return "text-vermilion";
   }
-  return {
-    text: "text-slate",
-    border: "border-rule",
-    bg: "bg-surface",
-  };
+  return "text-graphite";
 }
 
 export function StatusBadge({ status, size = "sm" }: StatusBadgeProps) {
-  const palette = getStatusClasses(status);
-  const padding = size === "md" ? "px-2.5 py-0.5 text-xs" : "px-2 py-0.5 text-[11px]";
+  const color = getStatusColor(status);
+  const textSize = size === "md" ? "text-xs" : "text-[11px]";
 
   return (
     <span
-      className={`inline-flex items-center rounded-sm border font-mono font-semibold uppercase tracking-[0.06em] ${padding} ${palette.border} ${palette.bg} ${palette.text}`}
+      className={`inline-flex items-center font-mono font-semibold uppercase tracking-[0.08em] ${textSize} ${color}`}
     >
       {status}
     </span>

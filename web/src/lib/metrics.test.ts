@@ -80,12 +80,39 @@ describe("OptiGuard web data loaders and metrics", () => {
 
   it("keeps OPSD savings sum, BKS gap rounding, stop grammar, and PSI scale consistent", () => {
     const benchmarks = loadBenchmarks();
+    const cvrp = loadCvrpReport();
     const totalSavings = computeTotalOpsdSavingsEur(benchmarks.opsd.summary);
     assert.equal(totalSavings, 1863405);
     assert.equal(formatEur(totalSavings), "€1,863,405");
 
     const a45 = benchmarks.cvrp.summary.find((row) => row.instance === "A-n45-k6");
-    assert.equal(formatGapPct(a45?.ortools_gap_pct), "13.67%");
+    assert.ok(a45 !== undefined);
+    assert.ok(a45.ortools_gap_pct !== null);
+    assert.ok(a45.greedy_gap_pct !== null);
+
+    const overviewGapText = formatGapPct(a45.ortools_gap_pct);
+    const logisticsGapText = formatGapPct(
+      cvrp.instances["A-n45-k6"].solvers.ortools.gap_to_bks_pct
+    );
+    assert.match(overviewGapText, /^\d+\.\d{2}%$/);
+    assert.equal(overviewGapText, logisticsGapText);
+    assert.ok(a45.ortools_gap_pct >= 0);
+    assert.ok(a45.ortools_gap_pct <= a45.greedy_gap_pct);
+
+    for (const row of benchmarks.cvrp.summary) {
+      const reportInst =
+        cvrp.instances[row.instance as keyof typeof cvrp.instances];
+      assert.ok(reportInst !== undefined);
+      assert.ok(row.ortools_gap_pct !== null && row.greedy_gap_pct !== null);
+      assert.match(formatGapPct(row.ortools_gap_pct), /^\d+\.\d{2}%$/);
+      assert.equal(
+        formatGapPct(row.ortools_gap_pct),
+        formatGapPct(reportInst.solvers.ortools.gap_to_bks_pct)
+      );
+      assert.ok(row.ortools_gap_pct >= 0);
+      assert.ok(row.ortools_gap_pct <= row.greedy_gap_pct);
+    }
+
     assert.equal(formatNumber(1354), "1,354");
 
     assert.equal(formatStopCount(1), "1 stop");

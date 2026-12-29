@@ -26,21 +26,27 @@ const SOLVER_OPTIONS: { key: CvrpSolverKey; label: string }[] = [
   { key: "bks", label: "BKS" },
 ];
 
-// High-contrast Swiss route palette on pure white canvas
+// High-contrast archival ink palette readable on #F6F3EC and #FFFFFF surfaces
 const ROUTE_COLORS = [
-  "#0052CC",
-  "#0F1115",
+  "#1D4ED8",
   "#15803D",
   "#B45309",
   "#B91C1C",
-  "#0369A1",
-  "#475569",
+  "#6D28D9",
   "#0F766E",
-  "#7C2D12",
+  "#9D174D",
+  "#0369A1",
+  "#4D7C0F",
 ];
 
 interface LogisticsWorkspaceProps {
   report: CvrpReportData;
+}
+
+interface LabelPlacement {
+  x: number;
+  y: number;
+  textAnchor: "start" | "middle" | "end";
 }
 
 function polylineLength(points: { x: number; y: number }[]): number {
@@ -56,8 +62,151 @@ function polylineLength(points: { x: number; y: number }[]): number {
 
 function formatStopSequence(nodeIds: number[], depotId: number): string {
   return nodeIds
-    .map((id, idx) => (idx === 0 && id === depotId ? `Depot ${id}` : `${id}`))
-    .join(" -> ");
+    .map((id, idx) =>
+      (idx === 0 || idx === nodeIds.length - 1) && id === depotId
+        ? `Depot ${id}`
+        : `${id}`
+    )
+    .join(" → ");
+}
+
+function pointToRectDistance(
+  px: number,
+  py: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+): number {
+  const dx = Math.max(x0 - px, 0, px - x1);
+  const dy = Math.max(y0 - py, 0, py - y1);
+  return Math.hypot(dx, dy);
+}
+
+function computeDepotLabelPlacement(
+  depot: { x: number; y: number },
+  otherPoints: { x: number; y: number }[],
+  plotMinX: number,
+  plotMaxX: number,
+  plotMinY: number,
+  plotMaxY: number
+): LabelPlacement {
+  const labelW = 66;
+  const labelH = 14;
+  const candidates: {
+    x: number;
+    y: number;
+    textAnchor: "start" | "middle" | "end";
+    rx0: number;
+    ry0: number;
+    rx1: number;
+    ry1: number;
+  }[] = [
+    {
+      x: depot.x,
+      y: depot.y - 14,
+      textAnchor: "middle",
+      rx0: depot.x - labelW / 2,
+      ry0: depot.y - 14 - labelH,
+      rx1: depot.x + labelW / 2,
+      ry1: depot.y - 12,
+    },
+    {
+      x: depot.x,
+      y: depot.y + 23,
+      textAnchor: "middle",
+      rx0: depot.x - labelW / 2,
+      ry0: depot.y + 11,
+      rx1: depot.x + labelW / 2,
+      ry1: depot.y + 25,
+    },
+    {
+      x: depot.x - 13,
+      y: depot.y + 4,
+      textAnchor: "end",
+      rx0: depot.x - 13 - labelW,
+      ry0: depot.y - 8,
+      rx1: depot.x - 11,
+      ry1: depot.y + 6,
+    },
+    {
+      x: depot.x + 13,
+      y: depot.y + 4,
+      textAnchor: "start",
+      rx0: depot.x + 11,
+      ry0: depot.y - 8,
+      rx1: depot.x + 13 + labelW,
+      ry1: depot.y + 6,
+    },
+    {
+      x: depot.x - 12,
+      y: depot.y - 13,
+      textAnchor: "end",
+      rx0: depot.x - 12 - labelW,
+      ry0: depot.y - 13 - labelH,
+      rx1: depot.x - 10,
+      ry1: depot.y - 11,
+    },
+    {
+      x: depot.x + 12,
+      y: depot.y - 13,
+      textAnchor: "start",
+      rx0: depot.x + 10,
+      ry0: depot.y - 13 - labelH,
+      rx1: depot.x + 12 + labelW,
+      ry1: depot.y - 11,
+    },
+    {
+      x: depot.x - 12,
+      y: depot.y + 21,
+      textAnchor: "end",
+      rx0: depot.x - 12 - labelW,
+      ry0: depot.y + 9,
+      rx1: depot.x - 10,
+      ry1: depot.y + 23,
+    },
+    {
+      x: depot.x + 12,
+      y: depot.y + 21,
+      textAnchor: "start",
+      rx0: depot.x + 10,
+      ry0: depot.y + 9,
+      rx1: depot.x + 12 + labelW,
+      ry1: depot.y + 23,
+    },
+  ];
+
+  let best = candidates[0];
+  let bestScore = -Infinity;
+
+  for (const cand of candidates) {
+    const insidePlot =
+      cand.rx0 >= plotMinX &&
+      cand.rx1 <= plotMaxX &&
+      cand.ry0 >= plotMinY &&
+      cand.ry1 <= plotMaxY;
+
+    let minDist = Infinity;
+    for (const pt of otherPoints) {
+      const dist = pointToRectDistance(
+        pt.x,
+        pt.y,
+        cand.rx0,
+        cand.ry0,
+        cand.rx1,
+        cand.ry1
+      );
+      if (dist < minDist) minDist = dist;
+    }
+
+    const score = (insidePlot ? 1000 : 0) + minDist;
+    if (score > bestScore) {
+      bestScore = score;
+      best = cand;
+    }
+  }
+
+  return { x: best.x, y: best.y, textAnchor: best.textAnchor };
 }
 
 export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
@@ -143,8 +292,8 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
-    const padX = Math.max(4, (maxX - minX) * 0.08);
-    const padY = Math.max(4, (maxY - minY) * 0.08);
+    const padX = Math.max(5, (maxX - minX) * 0.09);
+    const padY = Math.max(5, (maxY - minY) * 0.09);
     return {
       minX: minX - padX,
       maxX: maxX + padX,
@@ -155,7 +304,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
 
   const SVG_W = 800;
   const SVG_H = 560;
-  const PAD = 38;
+  const PAD = 40;
 
   const project = (x: number, y: number) => {
     const px =
@@ -182,6 +331,22 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
   const depotNode = nodeMap.get(instance.depot_id);
   const depotPoint = depotNode ? project(depotNode.x, depotNode.y) : null;
 
+  const depotLabelPlacement = useMemo(() => {
+    if (!depotPoint) return null;
+    const customerPts = instance.nodes
+      .filter((n) => n.node_id !== instance.depot_id)
+      .map((n) => project(n.x, n.y));
+    return computeDepotLabelPlacement(
+      depotPoint,
+      customerPts,
+      PAD + 6,
+      SVG_W - PAD - 6,
+      PAD + 6,
+      SVG_H - PAD - 6
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instance, bounds]);
+
   const activeRouteDetail =
     activeRouteIdx !== null ? activeSolution.routes[activeRouteIdx] ?? null : null;
 
@@ -206,72 +371,89 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
       ? "REF"
       : `${formatNumber(activeSolution.timeMs, activeSolution.timeMs < 10 ? 2 : 1)} ms`;
 
+  const gapToneClass =
+    activeSolution.gapPct <= 0.005
+      ? "text-forest"
+      : activeSolution.gapPct <= 10
+        ? "text-cobalt"
+        : "text-ochre";
+
   return (
-    <div className="space-y-5">
-      {/* Compact Header + Open Typographic Strip */}
-      <header className="space-y-4 border-b-2 border-rule-heavy pb-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="font-serif text-3xl font-medium tracking-tight text-ink">
+    <div className="space-y-8">
+      {/* Editorial Header + Open Metric Band */}
+      <header className="space-y-6 border-b border-ink/20 pb-8">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
+              CVRPLIB AUGERAT SET A · {instance.name}
+            </div>
+            <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
               Logistics CVRP
             </h1>
-            <span className="font-mono text-xs text-slate">
-              CVRPLIB Augerat Set A / {instance.name}
-            </span>
           </div>
-          <div className="flex items-center gap-3 font-mono text-xs text-slate tabular-nums">
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-graphite">
             <span>{instance.dimension - 1} customers</span>
-            <span aria-hidden="true">/</span>
+            <span aria-hidden="true" className="text-ink/25">
+              ·
+            </span>
             <span>cap {instance.capacity}</span>
-            <span aria-hidden="true">/</span>
+            <span aria-hidden="true" className="text-ink/25">
+              ·
+            </span>
             <span>target {instance.num_vehicles} trucks</span>
+            <span aria-hidden="true" className="text-ink/25">
+              ·
+            </span>
             <StatusBadge status={telemetryStatus} />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-y-3 border-t border-rule pt-4 md:grid-cols-4 md:divide-x md:divide-rule">
+        <div className="grid grid-cols-2 gap-y-6 border-t border-ink/15 pt-6 md:grid-cols-4 md:divide-x md:divide-ink/15">
           <div className="pr-4">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Total Distance
             </div>
-            <div className="mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums text-ink">
+            <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-5xl">
               {formatNumber(activeSolution.cost)}
             </div>
-            <div className="mt-1.5 font-mono text-xs text-slate tabular-nums">
+            <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
               BKS {formatNumber(instance.bks?.cost)}
             </div>
           </div>
 
           <div className="md:px-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Gap to BKS
             </div>
             <div
-              className={`mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums ${
-                activeSolution.gapPct === 0 ? "text-pass" : "text-ink"
-              }`}
+              className={`mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums sm:text-5xl ${gapToneClass}`}
             >
               {formatGapPct(activeSolution.gapPct)}
             </div>
-            <div className="mt-1.5 font-mono text-xs text-slate">
-              {activeSolution.gapPct === 0 ? "Matches published BKS" : "Above BKS"}
+            <div className="mt-2 font-mono text-xs text-graphite">
+              {activeSolution.gapPct <= 0.005
+                ? "Matches published BKS"
+                : "Above published BKS"}
             </div>
           </div>
 
           <div className="pr-4 md:px-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Fleet Usage
             </div>
             <div
-              className={`mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums ${
-                activeSolution.withinFleetLimit ? "text-ink" : "text-warn"
+              className={`mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums sm:text-5xl ${
+                activeSolution.withinFleetLimit ? "text-ink" : "text-ochre"
               }`}
             >
               {activeSolution.vehiclesUsed}/{instance.num_vehicles}
             </div>
             <div
-              className={`mt-1.5 font-mono text-xs ${
-                activeSolution.withinFleetLimit ? "text-slate" : "font-semibold text-warn"
+              className={`mt-2 font-mono text-xs ${
+                activeSolution.withinFleetLimit
+                  ? "text-graphite"
+                  : "font-semibold text-ochre"
               }`}
             >
               {activeSolution.withinFleetLimit
@@ -281,56 +463,61 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
           </div>
 
           <div className="md:pl-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Solve Time
             </div>
-            <div className="mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums text-ink">
+            <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-5xl">
               {solveTimeText}
             </div>
-            <div className="mt-1.5 font-mono text-xs text-slate">
+            <div className="mt-2 font-mono text-xs text-graphite">
               {activeSolution.label}
             </div>
           </div>
         </div>
       </header>
 
-      {/* Canvas-First Asymmetric Split: 2/3 SVG Graph + 1/3 Controls & Truck Loads */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left 2/3: Large Route Canvas + Isolated Stop Sequence */}
+      {/* Main 12-Col Layout: 8 cols SVG Atlas + 4 cols Controls & Truck Loads */}
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* Left 8 cols: 2D Route Atlas + Ordered Stop Sequence */}
         <section className="flex flex-col lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-rule py-2 font-mono text-xs">
-            <div className="flex items-center gap-3">
-              <span className="font-semibold text-ink">{activeSolution.label}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/20 pb-2.5 font-mono text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold text-ink">
+                {activeSolution.label}
+              </span>
               {overlaySolution && (
-                <span className="text-slate">
-                  Overlay: <strong className="text-ink">{overlaySolution.label}</strong> (
-                  {formatNumber(overlaySolution.cost)})
+                <span className="text-graphite">
+                  Overlay:{" "}
+                  <strong className="font-medium text-ink">
+                    {overlaySolution.label}
+                  </strong>{" "}
+                  ({formatNumber(overlaySolution.cost)})
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3 text-[11px] text-slate">
+            <div className="flex items-center gap-3 text-[11px] text-graphite">
               {pinnedRouteIdx !== null ? (
                 <button
                   type="button"
                   onClick={() => setPinnedRouteIdx(null)}
-                  className="font-semibold text-accent hover:underline"
+                  className="font-medium text-cobalt hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
                 >
-                  Clear truck isolation
+                  Clear truck selection
                 </button>
               ) : (
-                <span>Click a route or truck bar to isolate stops</span>
+                <span>Click a route or truck bar to inspect stops</span>
               )}
             </div>
           </div>
 
-          <div className="lab-graph-paper border-b border-rule p-2 sm:p-3">
+          <div className="atlas-canvas border-b border-ink/15 py-2">
             <svg
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
               role="img"
               aria-label={`2D vehicle routes for ${instance.name} solved with ${activeSolution.label}`}
               className="h-auto w-full select-none"
             >
-              {/* Fine engineering gridlines */}
+              {/* Fine archival coordinate hairlines */}
               {Array.from({ length: 9 }, (_, i) => {
                 const frac = i / 8;
                 const x = PAD + frac * (SVG_W - PAD * 2);
@@ -349,7 +536,8 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       y1={PAD}
                       x2={x}
                       y2={SVG_H - PAD}
-                      stroke={isMajor ? "#E2E8F0" : "#F1F5F9"}
+                      stroke="#151412"
+                      strokeOpacity={isMajor ? 0.1 : 0.04}
                       strokeWidth={1}
                     />
                     <line
@@ -357,24 +545,25 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       y1={y}
                       x2={SVG_W - PAD}
                       y2={y}
-                      stroke={isMajor ? "#E2E8F0" : "#F1F5F9"}
+                      stroke="#151412"
+                      strokeOpacity={isMajor ? 0.1 : 0.04}
                       strokeWidth={1}
                     />
                     {isMajor && (
                       <>
                         <text
                           x={x}
-                          y={SVG_H - 14}
+                          y={SVG_H - 15}
                           textAnchor="middle"
-                          className="fill-slate font-mono text-[10px]"
+                          className="fill-graphite font-mono text-[10px]"
                         >
                           {xVal}
                         </text>
                         <text
-                          x={14}
+                          x={16}
                           y={y + 3}
                           textAnchor="middle"
-                          className="fill-slate font-mono text-[10px]"
+                          className="fill-graphite font-mono text-[10px]"
                         >
                           {yVal}
                         </text>
@@ -384,17 +573,19 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                 );
               })}
 
+              {/* Plot frame rule */}
               <rect
                 x={PAD}
                 y={PAD}
                 width={SVG_W - PAD * 2}
                 height={SVG_H - PAD * 2}
                 fill="none"
-                stroke="#CBD5E1"
+                stroke="#151412"
+                strokeOpacity={0.22}
                 strokeWidth={1}
               />
 
-              {/* Dashed Comparison Overlay */}
+              {/* Optional dashed comparison overlay */}
               {overlaySolution && (
                 <g aria-label="Comparison overlay routes">
                   {overlaySolution.routes.map((route, idx) => {
@@ -404,23 +595,24 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         key={`overlay-${overlayKey}-${idx}`}
                         d={d}
                         fill="none"
-                        stroke="#94A3B8"
-                        strokeWidth={1.6}
+                        stroke="#5C5852"
+                        strokeWidth={1.5}
                         strokeDasharray="5 4"
-                        opacity={activeRouteIdx !== null ? 0.2 : 0.7}
+                        opacity={activeRouteIdx !== null ? 0.15 : 0.45}
                       />
                     );
                   })}
                 </g>
               )}
 
-              {/* Active Solution Routes with stroke-dashoffset redraw on solver change */}
+              {/* Distinct colored routes per truck with stroke-dashoffset animation */}
               <g key={`${instanceKey}-${solverKey}`}>
                 {activeSolution.routes.map((route, idx) => {
                   const { d, length } = buildPathData(route);
                   const color = ROUTE_COLORS[idx % ROUTE_COLORS.length];
                   const isFocused = activeRouteIdx === idx;
-                  const isDimmed = activeRouteIdx !== null && activeRouteIdx !== idx;
+                  const isDimmed =
+                    activeRouteIdx !== null && activeRouteIdx !== idx;
 
                   return (
                     <g key={`route-${route.vehicle_id}-${idx}`}>
@@ -433,22 +625,24 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         onMouseEnter={() => setHoveredRouteIdx(idx)}
                         onMouseLeave={() => setHoveredRouteIdx(null)}
                         onClick={() =>
-                          setPinnedRouteIdx((prev) => (prev === idx ? null : idx))
+                          setPinnedRouteIdx((prev) =>
+                            prev === idx ? null : idx
+                          )
                         }
                       />
                       <path
                         d={d}
                         fill="none"
                         stroke={color}
-                        strokeWidth={isFocused ? 3.2 : 2}
-                        strokeLinecap="square"
-                        strokeLinejoin="miter"
-                        opacity={isDimmed ? 0.14 : 0.96}
+                        strokeWidth={isFocused ? 3.2 : 2.1}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity={isDimmed ? 0.14 : 0.94}
                         className="cvrp-route-path pointer-events-none"
                         style={
                           {
                             "--path-length": `${length}`,
-                            "--route-delay": `${idx * 30}ms`,
+                            "--route-delay": `${idx * 35}ms`,
                           } as React.CSSProperties
                         }
                       />
@@ -470,14 +664,15 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                   const color =
                     routeIdx >= 0
                       ? ROUTE_COLORS[routeIdx % ROUTE_COLORS.length]
-                      : "#475569";
-                  const radius = Math.min(7.5, 3.2 + node.demand / 14);
-                  const showNodeLabel = activeRouteIdx !== null && routeIdx === activeRouteIdx;
+                      : "#5C5852";
+                  const radius = Math.min(7.5, 3.3 + node.demand / 14);
+                  const showNodeLabel =
+                    activeRouteIdx !== null && routeIdx === activeRouteIdx;
 
                   return (
                     <g
                       key={node.node_id}
-                      opacity={isInFocused ? 1 : 0.18}
+                      opacity={isInFocused ? 1 : 0.16}
                       className="cursor-pointer"
                       onMouseEnter={() => {
                         if (routeIdx >= 0) setHoveredRouteIdx(routeIdx);
@@ -504,7 +699,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                           x={pt.x + radius + 4}
                           y={pt.y + 3}
                           stroke="#FFFFFF"
-                          strokeWidth={3}
+                          strokeWidth={3.5}
                           paintOrder="stroke"
                           className="fill-ink font-mono text-[10px] font-semibold"
                         >
@@ -512,36 +707,40 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         </text>
                       )}
                       <title>
-                        Node #{node.node_id} | Demand: {node.demand} | Coords: ({node.x},{" "}
-                        {node.y})
+                        Node #{node.node_id} | Demand: {node.demand} | Coords: (
+                        {node.x}, {node.y})
                       </title>
                     </g>
                   );
                 })}
 
-              {/* Depot Marker */}
-              {depotPoint && (
-                <g aria-label="Depot location">
+              {/* Depot Marker with collision-free label placement */}
+              {depotPoint && depotLabelPlacement && (
+                <g aria-label={`Depot ${instance.depot_id} location`}>
                   <rect
                     x={depotPoint.x - 7}
                     y={depotPoint.y - 7}
                     width={14}
                     height={14}
-                    fill="#0F1115"
-                    stroke="#0F1115"
+                    fill="#151412"
+                    stroke="#FFFFFF"
                     strokeWidth={1.5}
                   />
                   <rect
-                    x={depotPoint.x - 3}
-                    y={depotPoint.y - 3}
-                    width={6}
-                    height={6}
-                    fill="#FFFFFF"
+                    x={depotPoint.x - 2.5}
+                    y={depotPoint.y - 2.5}
+                    width={5}
+                    height={5}
+                    fill="#F6F3EC"
                   />
                   <text
-                    x={depotPoint.x + 11}
-                    y={depotPoint.y + 4}
-                    className="fill-ink font-mono text-[11px] font-semibold"
+                    x={depotLabelPlacement.x}
+                    y={depotLabelPlacement.y}
+                    textAnchor={depotLabelPlacement.textAnchor}
+                    stroke="#FFFFFF"
+                    strokeWidth={4}
+                    paintOrder="stroke"
+                    className="fill-ink font-mono text-[11px] font-semibold tracking-[0.04em]"
                   >
                     DEPOT {instance.depot_id}
                   </text>
@@ -550,51 +749,56 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
             </svg>
           </div>
 
-          {/* Isolated Truck Readout with Ordered Stop Sequence */}
-          <div className="border-b border-rule py-3 font-mono text-xs tabular-nums">
+          {/* Isolated Truck Stop Sequence Readout */}
+          <div className="border-b border-ink/15 py-4 font-mono text-xs tabular-nums">
             {activeRouteDetail ? (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span
-                      className="inline-block h-3 w-3"
+                      className="inline-block h-2.5 w-2.5 rounded-full"
                       style={{
                         backgroundColor:
                           ROUTE_COLORS[
                             (activeRouteIdx ?? 0) % ROUTE_COLORS.length
                           ],
                       }}
+                      aria-hidden="true"
                     />
                     <span className="font-semibold text-ink">
                       Truck #{activeRouteDetail.vehicle_id}
                     </span>
-                    <span className="text-slate">
+                    <span className="text-graphite">
                       ({formatStopCount(activeRouteDetail.node_ids.length - 2)})
                     </span>
                     {pinnedRouteIdx === activeRouteIdx && (
-                      <span className="border border-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent">
-                        ISOLATED
+                      <span className="font-semibold uppercase tracking-[0.08em] text-cobalt">
+                        · PINNED
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-5 text-graphite">
                     <span>
                       Load:{" "}
-                      <strong className="text-ink">
+                      <strong className="font-semibold text-ink">
                         {activeRouteDetail.load} / {instance.capacity}
                       </strong>{" "}
-                      ({Math.round((100 * activeRouteDetail.load) / instance.capacity)}%)
+                      (
+                      {Math.round(
+                        (100 * activeRouteDetail.load) / instance.capacity
+                      )}
+                      %)
                     </span>
                     <span>
                       Distance:{" "}
-                      <strong className="text-ink">
+                      <strong className="font-semibold text-ink">
                         {formatNumber(activeRouteDetail.distance)}
                       </strong>
                     </span>
                   </div>
                 </div>
-                <div className="bg-surface px-3 py-2 text-[11px] leading-relaxed text-ink">
-                  <span className="mr-2 font-semibold uppercase text-slate">
+                <div className="border-l-2 border-cobalt pl-3 text-[11px] leading-relaxed text-ink">
+                  <span className="mr-2 font-semibold uppercase tracking-[0.08em] text-graphite">
                     Stop Sequence:
                   </span>
                   <span>
@@ -606,22 +810,29 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                 </div>
               </div>
             ) : (
-              <p className="text-slate">
-                Hover or click any route on the graph or truck bar on the right to inspect its ordered stop sequence.
+              <p className="text-graphite">
+                Click any colored route on the map or a truck row on the right
+                to inspect its ordered stop sequence.
               </p>
             )}
           </div>
         </section>
 
-        {/* Right 1/3: Compact Controls + Truck Load Distribution */}
-        <aside className="flex flex-col gap-5 lg:col-span-4 lg:border-l lg:border-rule lg:pl-6">
-          {/* Compact Control Stack */}
-          <section aria-label="Solver controls" className="space-y-4 border-b border-rule pb-5">
-            <div className="space-y-1.5">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate">
+        {/* Right 4 cols: Editorial Controls + Truck Load Distribution */}
+        <aside className="flex flex-col gap-6 lg:col-span-4 lg:border-l lg:border-ink/15 lg:pl-6">
+          <section
+            aria-label="Solver controls"
+            className="space-y-5 border-b border-ink/15 pb-6"
+          >
+            <div className="space-y-2">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
                 Instance
               </div>
-              <div className="grid grid-cols-3 gap-1" role="group" aria-label="CVRP instance">
+              <div
+                className="grid grid-cols-3 gap-1.5"
+                role="group"
+                aria-label="CVRP instance"
+              >
                 {INSTANCE_KEYS.map((key) => {
                   const active = key === instanceKey;
                   return (
@@ -629,7 +840,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       key={key}
                       type="button"
                       onClick={() => handleInstanceChange(key)}
-                      className="lab-control px-2 py-1.5 font-mono text-xs font-medium"
+                      className="atlas-btn px-2 py-2 font-mono text-xs font-medium"
                       data-active={active ? "true" : "false"}
                       aria-pressed={active}
                     >
@@ -640,16 +851,20 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate">
+            <div className="space-y-2">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
                 Active Solver
               </div>
-              <div className="grid grid-cols-2 gap-1" role="group" aria-label="CVRP solver">
+              <div
+                className="grid grid-cols-2 gap-1.5"
+                role="group"
+                aria-label="CVRP solver"
+              >
                 {SOLVER_OPTIONS.map((opt) => {
                   const active = opt.key === solverKey;
                   const activeMode =
                     active && opt.key === "ortools"
-                      ? "accent"
+                      ? "cobalt"
                       : active
                         ? "true"
                         : "false";
@@ -658,7 +873,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       key={opt.key}
                       type="button"
                       onClick={() => handleSolverChange(opt.key)}
-                      className="lab-control px-2.5 py-1.5 font-mono text-xs font-medium"
+                      className="atlas-btn px-2.5 py-2 font-mono text-xs font-medium"
                       data-active={activeMode}
                       aria-pressed={active}
                     >
@@ -669,11 +884,15 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate">
+            <div className="space-y-2">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
                 Compare Overlay
               </div>
-              <div className="grid grid-cols-3 gap-1" role="group" aria-label="Compare overlay">
+              <div
+                className="grid grid-cols-3 gap-1.5"
+                role="group"
+                aria-label="Compare overlay"
+              >
                 {(["none", "greedy", "bks"] as OverlayKey[]).map((key) => {
                   const active = key === overlayKey;
                   const label =
@@ -683,7 +902,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       key={key}
                       type="button"
                       onClick={() => setOverlayKey(key)}
-                      className="lab-control px-2 py-1.5 font-mono text-xs font-medium"
+                      className="atlas-btn px-2 py-2 font-mono text-xs font-medium"
                       data-active={active ? "true" : "false"}
                       aria-pressed={active}
                     >
@@ -697,17 +916,20 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
             {overlaySolution &&
               overlaySolution.cost !== null &&
               activeSolution.cost !== null && (
-                <div className="border-t border-rule pt-3 font-mono text-xs tabular-nums">
-                  <span className="text-slate">Delta vs {overlaySolution.label}: </span>
+                <div className="border-t border-ink/15 pt-3 font-mono text-xs tabular-nums">
+                  <span className="text-graphite">
+                    Delta vs {overlaySolution.label}:{" "}
+                  </span>
                   <strong
                     className={
                       activeSolution.cost <= overlaySolution.cost
-                        ? "text-pass"
-                        : "text-fail"
+                        ? "text-forest"
+                        : "text-vermilion"
                     }
                   >
                     {activeSolution.cost - overlaySolution.cost > 0 ? "+" : ""}
-                    {formatNumber(activeSolution.cost - overlaySolution.cost)} dist
+                    {formatNumber(activeSolution.cost - overlaySolution.cost)}{" "}
+                    dist
                   </strong>
                 </div>
               )}
@@ -715,16 +937,16 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
 
           {/* Truck Load Distribution */}
           <section aria-label="Truck load distribution" className="flex-1 space-y-3">
-            <div className="flex items-baseline justify-between border-b border-rule pb-2">
-              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+            <div className="flex items-baseline justify-between border-b border-ink/20 pb-2">
+              <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
                 Truck Loads ({activeSolution.routes.length})
               </h2>
-              <span className="font-mono text-[11px] text-slate tabular-nums">
+              <span className="font-mono text-[11px] tabular-nums text-graphite">
                 Cap {instance.capacity}
               </span>
             </div>
 
-            <div className="divide-y divide-rule border-b border-rule">
+            <div className="divide-y divide-ink/15 border-b border-ink/15">
               {activeSolution.routes.map((route, idx) => {
                 const pct = Math.min(100, (100 * route.load) / instance.capacity);
                 const color = ROUTE_COLORS[idx % ROUTE_COLORS.length];
@@ -741,34 +963,34 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       setPinnedRouteIdx((prev) => (prev === idx ? null : idx))
                     }
                     aria-pressed={isPinned}
-                    className={`block w-full px-2 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`block w-full py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt ${
                       isSelected
-                        ? "border-l-2 border-l-accent bg-surface pl-2.5"
-                        : "hover:bg-surface"
+                        ? "border-l-2 border-l-cobalt bg-ink/[0.03] pl-2.5 pr-1"
+                        : "px-1 hover:bg-ink/[0.025]"
                     }`}
                   >
                     <div className="mb-1.5 flex items-center justify-between font-mono text-[11px] tabular-nums">
                       <span className="inline-flex items-center gap-2 font-semibold text-ink">
                         <span
-                          className="h-2.5 w-2.5"
+                          className="h-2.5 w-2.5 rounded-full"
                           style={{ backgroundColor: color }}
                           aria-hidden="true"
                         />
                         T{route.vehicle_id}
-                        <span className="font-normal text-slate">
+                        <span className="font-normal text-graphite">
                           ({formatStopCount(stopCount)})
                         </span>
                       </span>
                       <span className="text-ink">
                         {route.load}/{instance.capacity}
-                        <span className="ml-2 text-slate">
+                        <span className="ml-2 text-graphite">
                           d={formatNumber(route.distance)}
                         </span>
                       </span>
                     </div>
-                    <div className="h-1.5 w-full bg-gridline">
+                    <div className="h-1 w-full bg-ink/10">
                       <div
-                        className="lab-bar h-full"
+                        className="atlas-bar h-full"
                         style={{
                           width: `${pct}%`,
                           backgroundColor: color,

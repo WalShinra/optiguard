@@ -26,7 +26,7 @@ interface ComparisonRow {
   baseline: string;
   target: string;
   delta: string;
-  tone?: "ink" | "pass" | "warn" | "fail" | "accent";
+  tone?: "ink" | "forest" | "ochre" | "vermilion" | "cobalt";
 }
 
 function OverlaidDistributionChart({
@@ -62,30 +62,30 @@ function OverlaidDistributionChart({
   const hoveredBin = hoveredIdx !== null ? bins[hoveredIdx] ?? null : null;
 
   return (
-    <section className="flex flex-col border-t-2 border-rule-heavy pt-3">
-      <div className="mb-2.5 space-y-1">
-        <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
+    <section className="flex flex-col border-t border-ink/80 pt-4">
+      <div className="mb-3 space-y-1.5">
+        <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
           {title}
         </h3>
-        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-5 font-mono text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-ink">
             <span
-              className="h-2.5 w-2.5 border border-ink bg-ink/20"
+              className="h-2.5 w-2.5 border border-dashed border-cobalt bg-cobalt/15"
               aria-hidden="true"
             />
-            {baselineLabel}
+            {baselineLabel} (Baseline)
           </span>
           <span className="inline-flex items-center gap-1.5 text-ink">
             <span
-              className="h-2.5 w-2.5 border border-accent bg-accent/45"
+              className="h-2.5 w-2.5 border border-ochre bg-ochre/25"
               aria-hidden="true"
             />
-            {targetLabel}
+            {targetLabel} (Shifted)
           </span>
         </div>
       </div>
 
-      <div className="lab-graph-paper border border-rule p-2.5">
+      <div className="atlas-canvas border-y border-ink/15 py-2">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           role="img"
@@ -102,14 +102,15 @@ function OverlaidDistributionChart({
                   y1={y}
                   x2={PAD_L + plotW}
                   y2={y}
-                  stroke="#E2E8F0"
+                  stroke="#151412"
+                  strokeOpacity={0.08}
                   strokeWidth={1}
                 />
                 <text
                   x={PAD_L - 8}
                   y={y + 3}
                   textAnchor="end"
-                  className="fill-slate font-mono text-[10px]"
+                  className="fill-graphite font-mono text-[10px]"
                 >
                   {val}%
                 </text>
@@ -137,38 +138,40 @@ function OverlaidDistributionChart({
                   y={PAD_T}
                   width={slotW}
                   height={plotH}
-                  fill={isHovered ? "#F8FAFC" : "transparent"}
+                  fill={isHovered ? "#F6F3EC" : "transparent"}
                 />
 
-                {/* Baseline distribution bar */}
+                {/* Baseline distribution bar in Cobalt */}
                 {bH > 0 && (
                   <rect
                     x={barX}
                     y={PAD_T + plotH - bH}
                     width={barW}
                     height={bH}
-                    fill="#0F1115"
-                    fillOpacity={isHovered ? 0.28 : 0.18}
-                    stroke="#0F1115"
+                    fill="#1D4ED8"
+                    fillOpacity={isHovered ? 0.2 : 0.12}
+                    stroke="#1D4ED8"
+                    strokeDasharray="4 2"
                     strokeWidth={1.4}
                   >
                     <title>
-                      {baselineLabel}: {bin.baselinePct}% ({bin.baselineCount} pts)
+                      {baselineLabel}: {bin.baselinePct}% ({bin.baselineCount}{" "}
+                      pts)
                     </title>
                   </rect>
                 )}
 
-                {/* Target distribution overlaid bar (slightly inset horizontally for clarity) */}
+                {/* Target shifted distribution bar in Ochre */}
                 {tH > 0 && (
                   <rect
                     x={barX + 5}
                     y={PAD_T + plotH - tH}
                     width={Math.max(8, barW - 10)}
                     height={tH}
-                    fill="#0052CC"
-                    fillOpacity={isHovered ? 0.56 : 0.42}
-                    stroke="#0052CC"
-                    strokeWidth={1.5}
+                    fill="#B45309"
+                    fillOpacity={isHovered ? 0.34 : 0.22}
+                    stroke="#B45309"
+                    strokeWidth={1.6}
                   >
                     <title>
                       {targetLabel}: {bin.targetPct}% ({bin.targetCount} pts)
@@ -181,7 +184,7 @@ function OverlaidDistributionChart({
                   y={PAD_T + plotH + 18}
                   textAnchor="middle"
                   className={`font-mono text-[10px] ${
-                    isHovered ? "fill-ink font-semibold" : "fill-slate"
+                    isHovered ? "fill-ink font-semibold" : "fill-graphite"
                   }`}
                 >
                   {bin.label}
@@ -195,83 +198,85 @@ function OverlaidDistributionChart({
             y1={PAD_T + plotH}
             x2={PAD_L + plotW}
             y2={PAD_T + plotH}
-            stroke="#0F1115"
-            strokeWidth={1.2}
+            stroke="#151412"
+            strokeOpacity={0.5}
+            strokeWidth={1}
           />
         </svg>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule py-2 font-mono text-[11px] tabular-nums text-slate">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/15 py-2.5 font-mono text-[11px] tabular-nums text-graphite">
         {hoveredBin ? (
           <>
             <span>
-              Bin start <strong className="text-ink">{hoveredBin.label}</strong>
+              Bin start{" "}
+              <strong className="font-semibold text-ink">
+                {hoveredBin.label}
+              </strong>
             </span>
             <div className="flex items-center gap-4">
               <span>
                 {baselineLabel}:{" "}
-                <strong className="text-ink">
-                  {hoveredBin.baselinePct.toFixed(1)}% ({hoveredBin.baselineCount})
+                <strong className="font-semibold text-cobalt">
+                  {hoveredBin.baselinePct.toFixed(1)}% (
+                  {hoveredBin.baselineCount})
                 </strong>
               </span>
               <span>
                 {targetLabel}:{" "}
-                <strong className="text-accent">
+                <strong className="font-semibold text-ochre">
                   {hoveredBin.targetPct.toFixed(1)}% ({hoveredBin.targetCount})
                 </strong>
               </span>
             </div>
           </>
         ) : (
-          <span>Hover any bin to inspect exact baseline and target frequencies.</span>
+          <span>
+            Hover any bin to inspect exact baseline and target frequencies.
+          </span>
         )}
       </div>
     </section>
   );
 }
 
-/**
- * Exact proportional PSI gauge on a 0.00 to 1.00+ capped scale.
- * Threshold ticks (0.10 MOD at 10%, 0.25 HIGH at 25%) and labels share the exact same scale.
- */
 function PsiScaleRuler({ psi }: { psi: number }) {
   const fillPct = computePsiGaugePct(psi, 1.0);
   const isCapped = psi > 1.0;
   const barColor =
-    psi >= 0.25 ? "bg-fail" : psi >= 0.1 ? "bg-warn" : "bg-pass";
+    psi >= 0.25 ? "bg-ochre" : psi >= 0.1 ? "bg-ochre" : "bg-forest";
   const textColor =
-    psi >= 0.25 ? "text-fail" : psi >= 0.1 ? "text-warn" : "text-pass";
+    psi >= 0.25 ? "text-ochre" : psi >= 0.1 ? "text-ochre" : "text-forest";
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
-        <span className="font-semibold uppercase tracking-[0.08em] text-slate">
+        <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
           PSI Scale (0.00 to 1.00 capped)
         </span>
         <span className={`font-semibold ${textColor}`}>
           PSI = {psi.toFixed(4)}
-          {isCapped ? " (exceeds 1.00 cap)" : ` (${fillPct.toFixed(1)}% of scale)`}
+          {isCapped
+            ? " (exceeds 1.00 cap)"
+            : ` (${fillPct.toFixed(1)}% of scale)`}
         </span>
       </div>
 
-      {/* Track with proportional threshold lines */}
       <div className="relative pt-1">
-        <div className="relative h-3.5 w-full border border-rule bg-surface">
-          {/* Threshold zone tints */}
+        <div className="relative h-2.5 w-full bg-ink/10">
           <div
-            className="absolute inset-y-0 left-0 bg-pass/[0.08]"
+            className="absolute inset-y-0 left-0 bg-forest/15"
             style={{ width: "10%" }}
             aria-hidden="true"
           />
           <div
-            className="absolute inset-y-0 bg-warn/[0.08]"
+            className="absolute inset-y-0 bg-ochre/15"
             style={{ left: "10%", width: "15%" }}
             aria-hidden="true"
           />
 
-          {/* Actual PSI fill */}
           <div
-            className={`lab-bar relative z-10 h-full ${barColor}`}
+            className={`atlas-bar relative z-10 h-full ${barColor}`}
             style={{ width: `${fillPct}%` }}
             role="meter"
             aria-label="Population Stability Index"
@@ -281,30 +286,28 @@ function PsiScaleRuler({ psi }: { psi: number }) {
             aria-valuetext={`PSI ${psi.toFixed(4)}`}
           />
 
-          {/* Exact geometric threshold ticks at 10% and 25% */}
           <span
-            className="pointer-events-none absolute -top-1 -bottom-1 z-20 w-[1.5px] bg-ink"
+            className="pointer-events-none absolute -bottom-1 -top-1 z-20 w-[1.5px] bg-ink"
             style={{ left: "10%" }}
             title="0.10 Moderate drift threshold"
           />
           <span
-            className="pointer-events-none absolute -top-1 -bottom-1 z-20 w-[1.5px] bg-ink"
+            className="pointer-events-none absolute -bottom-1 -top-1 z-20 w-[1.5px] bg-ink"
             style={{ left: "25%" }}
             title="0.25 High drift threshold"
           />
         </div>
 
-        {/* Scale labels anchored to exact proportional positions: 0%, 10%, 25%, 100% */}
-        <div className="relative mt-2 h-5 font-mono text-[10px] tabular-nums text-slate">
+        <div className="relative mt-2 h-5 font-mono text-[10px] tabular-nums text-graphite">
           <span className="absolute left-0 top-0">0.00</span>
           <span
-            className="absolute top-0 border-l border-rule pl-1 font-medium text-warn"
+            className="absolute top-0 border-l border-ink/25 pl-1 font-medium text-ochre"
             style={{ left: "10%" }}
           >
             0.10 MOD
           </span>
           <span
-            className="absolute top-0 border-l border-ink pl-1 font-semibold text-fail"
+            className="absolute top-0 border-l border-ink pl-1 font-semibold text-ochre"
             style={{ left: "25%" }}
           >
             0.25 HIGH
@@ -401,7 +404,7 @@ export function DriftWorkspace({
         baseline: `${(dd.missing_rate_baseline * 100).toFixed(2)}%`,
         target: `${(dd.missing_rate_target * 100).toFixed(2)}%`,
         delta: formatSigned(dd.missing_rate_delta * 100, 2, " pts"),
-        tone: dd.missing_rate_target === 0 ? "pass" : "fail",
+        tone: dd.missing_rate_target === 0 ? "forest" : "vermilion",
       },
     ];
 
@@ -413,7 +416,7 @@ export function DriftWorkspace({
           baseline: `${dd.renewable_share_baseline?.toFixed(2) ?? "N/A"}%`,
           target: `${dd.renewable_share_target?.toFixed(2) ?? "N/A"}%`,
           delta: formatSigned(dd.renewable_share_delta_pct_pts, 2, " pts"),
-          tone: "pass",
+          tone: "forest",
         },
         {
           group: "Input",
@@ -449,7 +452,7 @@ export function DriftWorkspace({
               ? formatEur(sd.objective_target)
               : formatNumber(sd.objective_target),
           delta: formatSigned(sd.objective_delta_pct, 2, "%"),
-          tone: "accent",
+          tone: "cobalt",
         },
         {
           group: "Solver",
@@ -479,7 +482,7 @@ export function DriftWorkspace({
           baseline: formatGapPct(sd.gap_to_bks_baseline_pct),
           target: formatGapPct(sd.gap_to_bks_target_pct),
           delta: formatSigned(sd.gap_to_bks_delta_pct_pts, 2, " pts"),
-          tone: "warn",
+          tone: "ochre",
         });
       } else {
         const summerCycles = Number(
@@ -506,122 +509,135 @@ export function DriftWorkspace({
 
   const toneClass: Record<NonNullable<ComparisonRow["tone"]>, string> = {
     ink: "text-ink",
-    pass: "text-pass",
-    warn: "text-warn",
-    fail: "text-fail",
-    accent: "text-accent",
+    forest: "text-forest",
+    ochre: "text-ochre",
+    vermilion: "text-vermilion",
+    cobalt: "text-cobalt",
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header + Domain Switcher + Open Typographic Band */}
-      <header className="space-y-4 border-b-2 border-rule-heavy pb-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="font-serif text-3xl font-medium tracking-tight text-ink">
+    <div className="space-y-10">
+      {/* Editorial Header + Underlined Domain Switcher + Metric Band */}
+      <header className="space-y-6 border-b border-ink/20 pb-8">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
+              DISTRIBUTION &amp; SOLUTION DRIFT · {activeDrift.baseline_name} →{" "}
+              {activeDrift.target_name}
+            </div>
+            <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
               Drift Monitor
             </h1>
-            <span className="font-mono text-xs text-slate">
-              {activeDrift.baseline_name} vs {activeDrift.target_name}
-            </span>
           </div>
 
           <div
-            className="flex flex-wrap gap-1.5"
+            className="flex flex-wrap items-center gap-6"
             role="group"
             aria-label="Drift domain comparison"
           >
             <button
               type="button"
               onClick={() => setDomain("opsd")}
-              className="lab-control px-3 py-1.5 font-mono text-xs font-medium"
-              data-active={domain === "opsd" ? "accent" : "false"}
               aria-pressed={domain === "opsd"}
+              className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                domain === "opsd"
+                  ? "font-semibold text-ink"
+                  : "font-normal text-graphite hover:text-ink"
+              }`}
             >
               OPSD: Summer vs Winter 2020
+              {domain === "opsd" && (
+                <span
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
+                  aria-hidden="true"
+                />
+              )}
             </button>
             <button
               type="button"
               onClick={() => setDomain("cvrp")}
-              className="lab-control px-3 py-1.5 font-mono text-xs font-medium"
-              data-active={domain === "cvrp" ? "accent" : "false"}
               aria-pressed={domain === "cvrp"}
+              className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                domain === "cvrp"
+                  ? "font-semibold text-ink"
+                  : "font-normal text-graphite hover:text-ink"
+              }`}
             >
               CVRPLIB: A-n32-k5 vs A-n60-k9
+              {domain === "cvrp" && (
+                <span
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
+                  aria-hidden="true"
+                />
+              )}
             </button>
           </div>
         </div>
 
         {/* Open Typographic Metric Band */}
-        <div className="grid grid-cols-1 gap-y-4 border-t border-rule pt-4 sm:grid-cols-3 sm:divide-x sm:divide-rule">
+        <div className="grid grid-cols-1 gap-y-6 border-t border-ink/15 pt-6 sm:grid-cols-3 sm:divide-x sm:divide-ink/15">
           <div className="sm:pr-6">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
                 Demand PSI
               </span>
               <StatusBadge status={activeDrift.status} />
             </div>
             <div
-              className={`mt-1.5 font-mono text-[42px] font-semibold leading-none tracking-tight tabular-nums sm:text-[48px] ${
-                dd.demand_psi >= 0.25
-                  ? "text-fail"
-                  : dd.demand_psi >= 0.1
-                    ? "text-warn"
-                    : "text-pass"
+              className={`mt-2 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums ${
+                dd.demand_psi >= 0.1 ? "text-ochre" : "text-forest"
               }`}
             >
               {dd.demand_psi.toFixed(4)}
             </div>
-            <p className="mt-1.5 font-mono text-xs text-slate">
-              Threshold: 0.10 moderate / 0.25 high
+            <p className="mt-2 font-mono text-xs text-graphite">
+              Threshold: 0.10 moderate · 0.25 high
             </p>
           </div>
 
           <div className="sm:px-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Mean Demand Shift
             </div>
-            <div className="mt-1.5 font-mono text-[42px] font-semibold leading-none tracking-tight tabular-nums text-ink sm:text-[48px]">
+            <div className="mt-2 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
               {formatSigned(dd.mean_demand_delta_pct, 2, "%")}
             </div>
-            <p className="mt-1.5 font-mono text-xs text-slate tabular-nums">
-              {formatNumber(dd.mean_demand_baseline, 1)} -&gt;{" "}
+            <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
+              {formatNumber(dd.mean_demand_baseline, 1)} →{" "}
               {formatNumber(dd.mean_demand_target, 1)}{" "}
               {domain === "opsd" ? "MW" : "units"}
             </p>
           </div>
 
           <div className="sm:pl-6">
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Objective Cost Shift
             </div>
-            <div className="mt-1.5 font-mono text-[42px] font-semibold leading-none tracking-tight tabular-nums text-accent sm:text-[48px]">
+            <div className="mt-2 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums text-cobalt">
               {formatSigned(sd?.objective_delta_pct, 2, "%")}
             </div>
-            <p className="mt-1.5 font-mono text-xs text-slate tabular-nums">
+            <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
               Method: {sd?.method ?? "ortools"}
             </p>
           </div>
         </div>
 
         {/* Full-Width Proportional PSI Ruler */}
-        <div className="border-t border-rule pt-4">
+        <div className="border-t border-ink/15 pt-5">
           <PsiScaleRuler psi={dd.demand_psi} />
         </div>
       </header>
 
-      {/* Adaptive Flex-Wrap Alerts (zero empty grid cells for 3 or 4 alerts) */}
-      <section aria-label="Triggered drift alerts" className="space-y-2">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-slate">
-            Triggered Alerts ({activeDrift.alerts.length})
-          </h2>
-        </div>
-        <ul className="flex flex-wrap gap-2">
+      {/* Editorial Alert Strip (zero boxed cards) */}
+      <section aria-label="Triggered drift alerts" className="space-y-3">
+        <h2 className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+          Triggered Alerts ({activeDrift.alerts.length})
+        </h2>
+        <ul className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
           {activeDrift.alerts.map((alert) => (
             <li
               key={alert}
-              className="min-w-[240px] flex-1 border border-rule border-l-2 border-l-warn bg-canvas px-3 py-2 font-mono text-xs text-ink"
+              className="border-l-2 border-ochre py-0.5 pl-3 font-mono text-xs leading-relaxed text-ink"
             >
               {alert}
             </li>
@@ -632,7 +648,7 @@ export function DriftWorkspace({
       {/* Overlaid Distribution Histograms (Side-by-Side) */}
       <section
         aria-label="Distribution histograms"
-        className="grid gap-6 lg:grid-cols-2"
+        className="grid gap-8 lg:grid-cols-2"
       >
         {domain === "opsd" ? (
           <>
@@ -667,17 +683,17 @@ export function DriftWorkspace({
         )}
       </section>
 
-      {/* Side-by-Side Baseline vs Target Comparison Ledger */}
+      {/* Baseline vs Target Comparison Ledger */}
       <section
         aria-label="Baseline versus target metric ledger"
-        className="border-t-2 border-rule-heavy pt-4"
+        className="pt-2"
       >
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-serif text-xl font-medium text-ink">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/80 pb-4">
+          <h2 className="font-serif text-[28px] font-normal text-ink sm:text-3xl">
             Baseline vs Target Comparison
           </h2>
-          <span className="font-mono text-xs text-slate">
-            {activeDrift.baseline_name} -&gt; {activeDrift.target_name}
+          <span className="font-mono text-xs text-graphite">
+            {activeDrift.baseline_name} → {activeDrift.target_name}
           </span>
         </div>
 
@@ -685,47 +701,55 @@ export function DriftWorkspace({
           tabIndex={0}
           role="region"
           aria-labelledby="drift-comparison-caption"
-          className="lab-table-region border-y border-rule"
+          className="atlas-table-region"
         >
           <table className="w-full border-collapse text-left text-xs">
             <caption id="drift-comparison-caption" className="sr-only">
-              Side-by-side comparison of baseline and target input and solver metrics
+              Side-by-side comparison of baseline and target input and solver
+              metrics
             </caption>
             <thead>
-              <tr className="border-b border-rule-heavy bg-surface font-mono text-[11px] uppercase tracking-wider text-slate">
-                <th scope="col" className="px-3 py-2.5 font-semibold">Space</th>
-                <th scope="col" className="px-3 py-2.5 font-semibold">Metric</th>
-                <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+              <tr className="border-b border-ink/15 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                <th scope="col" className="py-3.5 pr-4 font-medium">
+                  Space
+                </th>
+                <th scope="col" className="px-4 py-3.5 font-medium">
+                  Metric
+                </th>
+                <th scope="col" className="px-4 py-3.5 text-right font-medium">
                   Baseline ({activeDrift.baseline_name})
                 </th>
-                <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                <th scope="col" className="px-4 py-3.5 text-right font-medium">
                   Target ({activeDrift.target_name})
                 </th>
-                <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                <th scope="col" className="py-3.5 pl-4 text-right font-medium">
                   Delta
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-rule bg-canvas font-mono tabular-nums">
+            <tbody className="divide-y divide-ink/15 font-mono tabular-nums">
               {comparisonRows.map((row) => (
-                <tr key={`${row.group}-${row.metric}`} className="hover:bg-surface">
-                  <td className="whitespace-nowrap px-3 py-2.5 text-[11px] uppercase text-slate">
+                <tr
+                  key={`${row.group}-${row.metric}`}
+                  className="transition-colors hover:bg-ink/[0.025]"
+                >
+                  <td className="whitespace-nowrap py-3.5 pr-4 text-[11px] uppercase text-graphite">
                     {row.group}
                   </td>
                   <th
                     scope="row"
-                    className="whitespace-nowrap px-3 py-2.5 font-sans text-xs font-medium text-ink"
+                    className="whitespace-nowrap px-4 py-3.5 font-sans text-xs font-medium text-ink"
                   >
                     {row.metric}
                   </th>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right text-slate">
+                  <td className="whitespace-nowrap px-4 py-3.5 text-right text-graphite">
                     {row.baseline}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-ink">
+                  <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-ink">
                     {row.target}
                   </td>
                   <td
-                    className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold ${
+                    className={`whitespace-nowrap py-3.5 pl-4 text-right font-semibold ${
                       toneClass[row.tone ?? "ink"]
                     }`}
                   >

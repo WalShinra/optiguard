@@ -27,23 +27,25 @@ export function TopNav({
   const normalized = pathname.endsWith("/") ? pathname : `${pathname}/`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-rule bg-canvas">
-      <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-1">
+    <header className="sticky top-0 z-30 border-b border-ink/15 bg-paper">
+      <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link
             href="/"
-            className="flex items-center gap-2.5 py-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="font-mono text-[13px] font-semibold tracking-[0.2em] text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt"
           >
-            <span
-              className="inline-block h-3 w-3 border-2 border-ink bg-accent"
-              aria-hidden="true"
-            />
-            <span className="font-mono text-sm font-semibold tracking-[0.14em] text-ink">
-              OPTIGUARD
-            </span>
+            OPTIGUARD
           </Link>
 
-          <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-1">
+          <span
+            className="hidden h-4 w-px bg-ink/20 sm:inline-block"
+            aria-hidden="true"
+          />
+
+          <nav
+            aria-label="Primary navigation"
+            className="flex flex-wrap items-center gap-x-6 gap-y-1"
+          >
             {NAV_ITEMS.map((item) => {
               const isActive =
                 item.href === "/"
@@ -54,16 +56,16 @@ export function TopNav({
                   key={item.href}
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`nav-link relative inline-flex items-center px-3 py-3.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  className={`nav-link relative inline-flex items-center py-1 text-[13px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
                     isActive
-                      ? "font-semibold text-ink"
-                      : "font-normal text-slate hover:text-ink"
+                      ? "font-medium text-ink"
+                      : "font-normal text-graphite hover:text-ink"
                   }`}
                 >
                   <span>{item.label}</span>
                   {isActive && (
                     <span
-                      className="absolute inset-x-3 bottom-0 h-[2px] bg-accent"
+                      className="absolute inset-x-0 -bottom-1 h-[2px] bg-cobalt"
                       aria-hidden="true"
                     />
                   )}
@@ -74,12 +76,18 @@ export function TopNav({
         </div>
 
         <div
-          className="flex items-center divide-x divide-rule py-2 font-mono text-[11px] tabular-nums"
+          className="flex items-center gap-x-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] tabular-nums"
           title={`Benchmark snapshot generated at ${generatedAt}`}
         >
-          <span className="pr-3 font-medium text-pass">{passCount} PASS</span>
-          <span className="px-3 font-medium text-fail">{failCount} FAIL</span>
-          <span className="pl-3 font-medium text-warn">{driftAlerts} DRIFT</span>
+          <span className="text-forest">{passCount} PASS</span>
+          <span className="text-ink/25" aria-hidden="true">
+            /
+          </span>
+          <span className="text-vermilion">{failCount} FAIL</span>
+          <span className="text-ink/25" aria-hidden="true">
+            /
+          </span>
+          <span className="text-ochre">{driftAlerts} DRIFT</span>
         </div>
       </div>
     </header>

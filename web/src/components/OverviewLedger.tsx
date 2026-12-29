@@ -13,54 +13,137 @@ interface OverviewLedgerProps {
   cvrpRows: CvrpSummaryRow[];
 }
 
+function formatMillionsEur(value: number): string {
+  return `€${(value / 1_000_000).toFixed(2)}M`;
+}
+
+function getCvrpGapTone(gapPct: number | null): {
+  dot: string;
+  text: string;
+} {
+  if (gapPct !== null && gapPct <= 0.005) {
+    return { dot: "bg-forest", text: "text-forest" };
+  }
+  if (gapPct !== null && gapPct <= 10) {
+    return { dot: "bg-cobalt", text: "text-cobalt" };
+  }
+  return { dot: "bg-ochre", text: "text-ochre" };
+}
+
+function computeCvrpDotLeftPct(row: CvrpSummaryRow): number {
+  if (
+    row.bks_cost === null ||
+    row.ortools_cost === null ||
+    row.greedy_cost === null
+  ) {
+    return 16;
+  }
+  const span = row.greedy_cost - row.bks_cost;
+  if (span <= 0) return 12;
+  const ratio = Math.max(0, Math.min(1, (row.ortools_cost - row.bks_cost) / span));
+  return 12 + ratio * 66;
+}
+
+function computeOpsdDotLeftPct(savingsPct: number | null): number {
+  if (savingsPct === null || !Number.isFinite(savingsPct)) return 18;
+  const clamped = Math.max(0, Math.min(2, savingsPct));
+  return 22 - clamped * 8;
+}
+
+function DumbbellRange({
+  leftLabel,
+  rightLabel,
+  leftPct,
+  dotColorClass,
+}: {
+  leftLabel: string;
+  rightLabel: string;
+  leftPct: number;
+  dotColorClass: string;
+}) {
+  const safeLeft = Math.max(8, Math.min(76, leftPct));
+  const rightPct = 88;
+
+  return (
+    <div className="min-w-[210px] max-w-[300px] py-0.5">
+      <div className="flex items-baseline justify-between font-mono text-[11px] tabular-nums text-graphite">
+        <span>{leftLabel}</span>
+        <span>{rightLabel}</span>
+      </div>
+      <div className="relative mt-2 flex h-3 items-center">
+        <div className="h-px w-full bg-ink/20" aria-hidden="true" />
+        <span
+          className={`absolute h-[10px] w-[10px] -translate-x-1/2 rounded-full ${dotColorClass}`}
+          style={{ left: `${safeLeft}%` }}
+          title={`OR-Tools: ${leftLabel}`}
+          aria-hidden="true"
+        />
+        <span
+          className="absolute h-[8px] w-[8px] -translate-x-1/2 rounded-full border border-ink bg-paper"
+          style={{ left: `${rightPct}%` }}
+          title={`Greedy: ${rightLabel}`}
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  );
+}
+
 export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
   const [domain, setDomain] = useState<DomainFilter>("all");
 
+  const totalCount = opsdRows.length + cvrpRows.length;
   const showOpsd = domain === "all" || domain === "opsd";
   const showCvrp = domain === "all" || domain === "cvrp";
 
   return (
-    <section aria-label="Interactive benchmark ledger" className="border-t-2 border-rule-heavy pt-5">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <section aria-label="Interactive benchmark ledger" className="pt-2">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ink/80 pb-4">
         <div>
-          <h2 className="font-serif text-xl font-medium text-ink">
+          <h2 className="font-serif text-[28px] font-normal tracking-tight text-ink sm:text-3xl">
             Benchmark Ledger
           </h2>
-          <p className="mt-0.5 text-sm text-slate">
-            Direct comparison of greedy baselines and OR-Tools across public datasets.
+          <p className="mt-1 text-sm text-graphite">
+            Greedy baseline vs OR-Tools solver across public datasets, plotted
+            against BKS.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1" role="group" aria-label="Filter benchmark domain">
-            {(
-              [
-                { key: "all", label: "All (6)" },
-                { key: "opsd", label: "Energy OPSD (3)" },
-                { key: "cvrp", label: "Logistics CVRP (3)" },
-              ] as const
-            ).map((tab) => {
-              const active = domain === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setDomain(tab.key)}
-                  className="lab-control px-3 py-1.5 font-mono text-xs font-medium"
-                  data-active={active ? "accent" : "false"}
-                  aria-pressed={active}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-          <Link
-            href="/drift/"
-            className="lab-control px-3 py-1.5 font-mono text-xs font-medium text-ink"
-          >
-            DRIFT MONITOR -&gt;
-          </Link>
+        <div
+          className="flex flex-wrap items-center gap-6"
+          role="group"
+          aria-label="Filter benchmark domain"
+        >
+          {(
+            [
+              { key: "all", label: `All (${totalCount})` },
+              { key: "opsd", label: `Energy OPSD (${opsdRows.length})` },
+              { key: "cvrp", label: `Logistics CVRP (${cvrpRows.length})` },
+            ] as const
+          ).map((tab) => {
+            const active = domain === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setDomain(tab.key)}
+                aria-pressed={active}
+                className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                  active
+                    ? "font-semibold text-ink"
+                    : "font-normal text-graphite hover:text-ink"
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -68,112 +151,153 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
         tabIndex={0}
         role="region"
         aria-labelledby="overview-benchmark-caption"
-        className="lab-table-region border-y border-rule"
+        className="atlas-table-region"
       >
         <table className="w-full border-collapse text-left text-xs">
           <caption id="overview-benchmark-caption" className="sr-only">
-            Benchmark summary across OPSD DE_LU energy dispatch and CVRPLIB Augerat Set A vehicle routing instances
+            Benchmark summary across OPSD DE_LU energy dispatch and CVRPLIB
+            Augerat Set A vehicle routing instances
           </caption>
           <thead>
-            <tr className="border-b border-rule-heavy bg-surface font-mono text-[11px] uppercase tracking-wider text-slate">
-              <th scope="col" className="px-3 py-2.5 font-semibold">Domain</th>
-              <th scope="col" className="px-3 py-2.5 font-semibold">Instance</th>
-              <th scope="col" className="px-3 py-2.5 font-semibold">Data Gate</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-semibold">Greedy</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-semibold">OR-Tools</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-semibold">Delta / BKS Gap</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-semibold">Inspect</th>
+            <tr className="border-b border-ink/15 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+              <th scope="col" className="py-3.5 pr-4 font-medium">
+                Domain
+              </th>
+              <th scope="col" className="px-4 py-3.5 font-medium">
+                Instance
+              </th>
+              <th scope="col" className="px-4 py-3.5 font-medium">
+                Gate
+              </th>
+              <th scope="col" className="px-4 py-3.5 font-medium">
+                Greedy vs OR-Tools Range
+              </th>
+              <th scope="col" className="px-4 py-3.5 text-right font-medium">
+                Delta / BKS Gap
+              </th>
+              <th scope="col" className="py-3.5 pl-4 text-right font-medium">
+                Inspect
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-rule bg-canvas">
+          <tbody className="divide-y divide-ink/15">
             {showOpsd &&
-              opsdRows.map((row) => (
-                <tr key={row.instance} className="hover:bg-surface">
-                  <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px] text-slate">
-                    OPSD DE_LU
-                  </td>
-                  <th
-                    scope="row"
-                    className="whitespace-nowrap px-3 py-3 font-mono font-semibold text-ink"
+              opsdRows.map((row) => {
+                const isFailed = row.audit_status === "FAIL";
+                return (
+                  <tr
+                    key={row.instance}
+                    className={
+                      isFailed
+                        ? "bg-[rgba(185,28,28,0.04)]"
+                        : "transition-colors hover:bg-ink/[0.025]"
+                    }
                   >
-                    {row.instance}
-                  </th>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <StatusBadge status={row.audit_status} />
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums text-slate">
-                    {formatEur(row.greedy_cost_eur)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-semibold tabular-nums text-ink">
-                    {formatEur(row.ortools_cost_eur)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
-                    {row.savings_eur !== null && row.savings_pct !== null ? (
-                      <span className="font-medium text-pass">
-                        -{formatEur(row.savings_eur)} ({row.savings_pct.toFixed(2)}%)
-                      </span>
-                    ) : (
-                      <span className="font-medium text-fail">
-                        {row.error_count} ERR / {row.warning_count} WARN
-                      </span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
-                    <Link
-                      href={`/energy/?dataset=${row.instance}`}
-                      className="font-mono text-xs font-semibold text-accent hover:underline"
+                    <td className="whitespace-nowrap py-4 pr-4 font-mono text-[11px] text-graphite">
+                      OPSD DE_LU
+                    </td>
+                    <th
+                      scope="row"
+                      className="whitespace-nowrap px-4 py-4 font-mono text-xs font-medium text-ink"
                     >
-                      Energy -&gt;
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+                      {row.instance}
+                    </th>
+                    <td className="whitespace-nowrap px-4 py-4">
+                      <StatusBadge status={row.audit_status} />
+                    </td>
+                    <td className="px-4 py-4">
+                      {row.ortools_cost_eur !== null &&
+                      row.greedy_cost_eur !== null ? (
+                        <DumbbellRange
+                          leftLabel={formatMillionsEur(row.ortools_cost_eur)}
+                          rightLabel={formatMillionsEur(row.greedy_cost_eur)}
+                          leftPct={computeOpsdDotLeftPct(row.savings_pct)}
+                          dotColorClass="bg-forest"
+                        />
+                      ) : (
+                        <span className="font-mono text-xs text-vermilion">
+                          Solver halted by pre-solve gate
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-4 text-right font-mono text-xs tabular-nums">
+                      {row.savings_eur !== null && row.savings_pct !== null ? (
+                        <span className="font-medium text-forest">
+                          -{formatEur(row.savings_eur)} (
+                          {row.savings_pct.toFixed(2)}%)
+                        </span>
+                      ) : (
+                        <span className="font-medium text-vermilion">
+                          {row.error_count} ERR / {row.warning_count} WARN
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap py-4 pl-4 text-right">
+                      <Link
+                        href={`/energy/?dataset=${row.instance}`}
+                        className="font-mono text-xs font-medium text-cobalt hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+                      >
+                        Energy →
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+
             {showCvrp &&
-              cvrpRows.map((row) => (
-                <tr key={row.instance} className="hover:bg-surface">
-                  <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px] text-slate">
-                    CVRPLIB Set A
-                  </td>
-                  <th
-                    scope="row"
-                    className="whitespace-nowrap px-3 py-3 font-mono font-semibold text-ink"
+              cvrpRows.map((row) => {
+                const tone = getCvrpGapTone(row.ortools_gap_pct);
+                return (
+                  <tr
+                    key={row.instance}
+                    className="transition-colors hover:bg-ink/[0.025]"
                   >
-                    {row.instance}
-                    <span className="ml-2 font-normal text-slate">
-                      {row.dimension}n / {row.num_vehicles}k
-                    </span>
-                  </th>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <StatusBadge status={row.audit_status} />
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums text-slate">
-                    {formatNumber(row.greedy_cost)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-semibold tabular-nums text-ink">
-                    {formatNumber(row.ortools_cost)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
-                    <span
-                      className={
-                        row.ortools_gap_pct === 0
-                          ? "font-semibold text-pass"
-                          : "font-medium text-ink"
-                      }
+                    <td className="whitespace-nowrap py-4 pr-4 font-mono text-[11px] text-graphite">
+                      CVRPLIB Set A
+                    </td>
+                    <th
+                      scope="row"
+                      className="whitespace-nowrap px-4 py-4 font-mono text-xs font-medium text-ink"
                     >
-                      {formatGapPct(row.ortools_gap_pct)} vs BKS{" "}
-                      {formatNumber(row.bks_cost)}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
-                    <Link
-                      href={`/logistics/?instance=${row.instance}`}
-                      className="font-mono text-xs font-semibold text-accent hover:underline"
-                    >
-                      Routes -&gt;
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+                      {row.instance}
+                      <span className="ml-2 font-normal text-graphite">
+                        {row.dimension}n / {row.num_vehicles}k
+                      </span>
+                    </th>
+                    <td className="whitespace-nowrap px-4 py-4">
+                      <StatusBadge status={row.audit_status} />
+                    </td>
+                    <td className="px-4 py-4">
+                      {row.ortools_cost !== null && row.greedy_cost !== null ? (
+                        <DumbbellRange
+                          leftLabel={`OR: ${formatNumber(row.ortools_cost)}`}
+                          rightLabel={`Greedy: ${formatNumber(row.greedy_cost)}`}
+                          leftPct={computeCvrpDotLeftPct(row)}
+                          dotColorClass={tone.dot}
+                        />
+                      ) : (
+                        <span className="font-mono text-xs text-vermilion">
+                          Solver halted by pre-solve gate
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-4 text-right font-mono text-xs tabular-nums">
+                      <span className={`font-medium ${tone.text}`}>
+                        {formatGapPct(row.ortools_gap_pct)} vs BKS{" "}
+                        {formatNumber(row.bks_cost)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap py-4 pl-4 text-right">
+                      <Link
+                        href={`/logistics/?instance=${row.instance}`}
+                        className="font-mono text-xs font-medium text-cobalt hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+                      >
+                        Routes →
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
           </tbody>
         </table>
       </div>

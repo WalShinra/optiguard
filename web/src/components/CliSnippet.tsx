@@ -4,7 +4,7 @@ import { useState } from "react";
 
 interface CliCommandItem {
   id: string;
-  stage: string;
+  step: string;
   command: string;
   note: string;
 }
@@ -12,19 +12,19 @@ interface CliCommandItem {
 const CLI_COMMANDS: CliCommandItem[] = [
   {
     id: "audit",
-    stage: "AUDIT",
+    step: "01 · AUDIT",
     command: "optiguard audit data/real/opsd/de_lu_raw_issues.json --strict",
     note: "Exits with code 1 when missing prices or schema breaks appear.",
   },
   {
     id: "solve",
-    stage: "SOLVE",
+    step: "02 · SOLVE",
     command: "optiguard solve data/real/cvrplib/A-n32-k5.vrp --method ortools",
     note: "Runs the pre-solve gate, invokes OR-Tools, and prints gap to BKS.",
   },
   {
     id: "drift",
-    stage: "DRIFT",
+    step: "03 · DRIFT",
     command:
       "optiguard drift data/real/opsd/de_lu_summer_2020.json data/real/opsd/de_lu_winter_2020.json",
     note: "Reports demand PSI, renewable share delta, and optimal cost shift.",
@@ -52,55 +52,60 @@ export function CliSnippet() {
   }
 
   return (
-    <section aria-label="CLI commands" className="border-t-2 border-rule-heavy pt-5">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="font-serif text-xl font-medium text-ink">
+    <section
+      aria-label="CLI reproduction commands"
+      className="border-t border-ink pt-10"
+    >
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="lg:col-span-3">
+          <h2 className="font-serif text-2xl font-normal text-ink">
             CLI Reproduction
           </h2>
-          <span className="font-mono text-xs text-slate">
-            Same pipeline from local datasets
-          </span>
+          <p className="mt-2 text-xs leading-relaxed text-graphite">
+            Re-run the exact pipeline from local datasets.
+          </p>
+          <button
+            type="button"
+            onClick={copyAll}
+            className="mt-4 font-mono text-[11px] font-medium text-cobalt hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt"
+          >
+            {copiedId === "all" ? "Copied all commands" : "Copy all commands →"}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={copyAll}
-          className="lab-control px-3 py-1 font-mono text-xs font-medium"
-          data-active={copiedId === "all" ? "accent" : "false"}
-        >
-          {copiedId === "all" ? "COPIED ALL" : "COPY ALL"}
-        </button>
-      </div>
 
-      <div className="divide-y divide-rule border-y border-rule">
-        {CLI_COMMANDS.map((item) => {
-          const isCopied = copiedId === item.id;
-          return (
-            <div
-              key={item.id}
-              className="grid gap-2 py-2.5 md:grid-cols-[84px_1fr_auto] md:items-center md:gap-4"
-            >
-              <span className="font-mono text-xs font-semibold tracking-wider text-accent">
-                {item.stage}
-              </span>
-              <div className="min-w-0 space-y-1">
-                <pre className="overflow-x-auto bg-surface px-2.5 py-1.5 font-mono text-xs text-ink">
-                  <code>$ {item.command}</code>
-                </pre>
-                <p className="text-xs text-slate">{item.note}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyCommand(item.id, item.command)}
-                className="lab-control shrink-0 self-start px-2.5 py-1 font-mono text-[11px] font-medium md:self-center"
-                data-active={isCopied ? "accent" : "false"}
-                aria-label={`Copy ${item.id} command`}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3 lg:col-span-9">
+          {CLI_COMMANDS.map((item) => {
+            const isCopied = copiedId === item.id;
+            return (
+              <div
+                key={item.id}
+                className="flex flex-col justify-between gap-3 border-t border-ink/15 pt-4 md:border-l md:border-t-0 md:border-ink/20 md:pl-6 md:pt-0"
               >
-                {isCopied ? "COPIED" : "COPY"}
-              </button>
-            </div>
-          );
-        })}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-cobalt">
+                      {item.step}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyCommand(item.id, item.command)}
+                      aria-label={`Copy ${item.id} command`}
+                      className="font-mono text-[10px] uppercase tracking-[0.08em] text-graphite transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+                    >
+                      {isCopied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                  <code className="block break-words font-mono text-xs leading-relaxed text-ink">
+                    $ {item.command}
+                  </code>
+                </div>
+                <p className="text-xs leading-relaxed text-graphite">
+                  {item.note}
+                </p>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
