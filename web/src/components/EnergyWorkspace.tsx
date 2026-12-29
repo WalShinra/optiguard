@@ -8,6 +8,7 @@ import type {
 } from "@/lib/types";
 import {
   computeEnergyPeakSummary,
+  computePowerAxisMaxMw,
   formatEur,
   formatNumber,
   formatSigned,
@@ -272,13 +273,9 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
   const BOT_H = 122;
 
   const maxPowerMw = useMemo(() => {
-    const powerVals = hourlySeries
-      .flatMap((p) => [p.load_mw ?? 0, p.solar_mw ?? 0, p.wind_mw ?? 0])
-      .filter((v) => Number.isFinite(v));
-    const maxVal = Math.max(1000, ...powerVals);
-    if (maxVal <= 5000) return Math.ceil(maxVal / 500) * 500;
-    if (maxVal <= 15000) return Math.ceil(maxVal / 2000) * 2000;
-    return Math.ceil(maxVal / 10000) * 10000;
+    return computePowerAxisMaxMw(
+      hourlySeries.flatMap((p) => [p.load_mw, p.solar_mw, p.wind_mw])
+    );
   }, [hourlySeries]);
 
   const priceDomain = useMemo(() => {

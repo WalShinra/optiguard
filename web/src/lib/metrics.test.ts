@@ -9,9 +9,11 @@ import {
   buildAlignedHistogram,
   buildBksRoutes,
   computeEnergyPeakSummary,
+  computePowerAxisMaxMw,
   computePsiGaugePct,
   computeTotalOpsdSavingsEur,
   formatEur,
+  formatFleetUsageStatus,
   formatGapPct,
   formatNumber,
   formatStopCount,
@@ -218,4 +220,44 @@ describe("OptiGuard web data loaders and metrics", () => {
     assert.ok(computePsiGaugePct(0.3336) > 25);
     assert.equal(computePsiGaugePct(3.3251), 100);
   });
+
+  it("computes dynamic OPSD power axis max per region and exact CVRP fleet usage status", () => {
+    const opsd = loadOpsdReport();
+    const dk1Max = computePowerAxisMaxMw(
+      opsd.instances.dk_1_summer_2020.solvers.ortools.schedule.flatMap((h) => [
+        h.load_mw,
+        h.solar_mw,
+        h.wind_mw,
+      ])
+    );
+    const deSummerMax = computePowerAxisMaxMw(
+      opsd.instances.de_lu_summer_2020.solvers.ortools.schedule.flatMap((h) => [
+        h.load_mw,
+        h.solar_mw,
+        h.wind_mw,
+      ])
+    );
+    const deWinterMax = computePowerAxisMaxMw(
+      opsd.instances.de_lu_winter_2020.solvers.ortools.schedule.flatMap((h) => [
+        h.load_mw,
+        h.solar_mw,
+        h.wind_mw,
+      ])
+    );
+
+    assert.equal(dk1Max, 3000);
+    assert.equal(deSummerMax, 70000);
+    assert.equal(deWinterMax, 80000);
+
+    const x101Status = formatFleetUsageStatus(26, 25);
+    assert.equal(x101Status.withinTarget, false);
+    assert.equal(x101Status.excess, 1);
+    assert.equal(x101Status.label, "Exceeds target fleet (+1)");
+
+    const a32Status = formatFleetUsageStatus(5, 5);
+    assert.equal(a32Status.withinTarget, true);
+    assert.equal(a32Status.excess, 0);
+    assert.equal(a32Status.label, "Within target fleet");
+  });
 });
+

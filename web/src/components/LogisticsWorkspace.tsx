@@ -8,6 +8,7 @@ import type {
 } from "@/lib/types";
 import {
   buildBksRoutes,
+  formatFleetUsageStatus,
   formatGapPct,
   formatNumber,
   formatStopCount,
@@ -343,9 +344,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
     }
     const res = instance.solvers[solverKey];
     const vehiclesUsed = Number(res.metrics.vehicles_used ?? res.routes.length);
-    const withinFleetLimit = Boolean(
-      res.metrics.within_fleet_limit ?? vehiclesUsed <= instance.num_vehicles
-    );
+    const withinFleetLimit = vehiclesUsed <= instance.num_vehicles;
     return {
       label:
         solverKey === "greedy"
@@ -644,24 +643,32 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Fleet Usage
             </div>
-            <div
-              className={`mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums sm:text-5xl ${
-                activeSolution.withinFleetLimit ? "text-ink" : "text-ochre"
-              }`}
-            >
-              {activeSolution.vehiclesUsed}/{instance.num_vehicles}
-            </div>
-            <div
-              className={`mt-2 font-mono text-xs ${
-                activeSolution.withinFleetLimit
-                  ? "text-graphite"
-                  : "font-semibold text-ochre"
-              }`}
-            >
-              {activeSolution.withinFleetLimit
-                ? "Within target fleet"
-                : "Exceeds target fleet"}
-            </div>
+            {(() => {
+              const fleetStatus = formatFleetUsageStatus(
+                activeSolution.vehiclesUsed,
+                instance.num_vehicles
+              );
+              return (
+                <>
+                  <div
+                    className={`mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums sm:text-5xl ${
+                      fleetStatus.withinTarget ? "text-ink" : "text-ochre"
+                    }`}
+                  >
+                    {activeSolution.vehiclesUsed}/{instance.num_vehicles}
+                  </div>
+                  <div
+                    className={`mt-2 font-mono text-xs ${
+                      fleetStatus.withinTarget
+                        ? "text-graphite"
+                        : "font-semibold text-ochre"
+                    }`}
+                  >
+                    {fleetStatus.label}
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className="md:pl-6">

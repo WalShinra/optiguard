@@ -67,8 +67,8 @@ export default function OverviewPage() {
           </h1>
           <p className="max-w-[54ch] text-[15px] leading-relaxed text-graphite">
             Pre-solve data checks, OR-Tools benchmarks, and distribution drift
-            tracking on OPSD DE_LU and DK_1 electricity dispatch and CVRPLIB
-            Set A and Set X vehicle routing.
+            tracking on OPSD DE_LU &amp; DK_1 electricity dispatch and CVRPLIB
+            Augerat Set A &amp; Set X vehicle routing.
           </p>
         </div>
 

@@ -250,3 +250,35 @@ export function formatSigned(
   const sign = normalized > 0 ? "+" : "";
   return `${sign}${normalized.toFixed(decimals)}${suffix}`;
 }
+
+/** Compute dynamic Y-axis maximum (MW) per selected OPSD region and week. */
+export function computePowerAxisMaxMw(values: (number | null | undefined)[]): number {
+  const finite = values.filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0
+  );
+  const maxVal = finite.length > 0 ? Math.max(...finite) : 1000;
+  if (maxVal <= 5000) return Math.ceil(maxVal / 500) * 500;
+  if (maxVal <= 15000) return Math.ceil(maxVal / 2000) * 2000;
+  return Math.ceil(maxVal / 10000) * 10000;
+}
+
+/** Format CVRP fleet usage status comparing actual vehicles used against target k. */
+export function formatFleetUsageStatus(
+  vehiclesUsed: number,
+  targetVehicles: number
+): { withinTarget: boolean; excess: number; label: string } {
+  const excess = Math.max(0, vehiclesUsed - targetVehicles);
+  if (excess > 0) {
+    return {
+      withinTarget: false,
+      excess,
+      label: `Exceeds target fleet (+${excess})`,
+    };
+  }
+  return {
+    withinTarget: true,
+    excess: 0,
+    label: "Within target fleet",
+  };
+}
+

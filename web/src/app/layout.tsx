@@ -29,7 +29,7 @@ const jetBrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "OptiGuard | Pre-Solve Data Gate, Benchmarks, and Drift Atlas",
   description:
-    "Pre-solve data checks, OR-Tools benchmarks, and distribution drift tracking on OPSD DE_LU and DK_1 electricity dispatch and CVRPLIB Set A and Set X routing.",
+    "Pre-solve data checks, OR-Tools benchmarks, and distribution drift tracking on OPSD DE_LU & DK_1 electricity dispatch and CVRPLIB Augerat Set A & Set X routing.",
 };
 
 export default function RootLayout({
@@ -80,7 +80,7 @@ export default function RootLayout({
                 <span aria-hidden="true" className="text-ink/30">
                   ·
                 </span>
-                <span>CVRPLIB Set A &amp; Set X (PUC-Rio)</span>
+                <span>CVRPLIB Augerat Set A &amp; Set X (PUC-Rio)</span>
               </div>
               <div>Snapshot UTC: {snapshotUtc}</div>
             </div>
