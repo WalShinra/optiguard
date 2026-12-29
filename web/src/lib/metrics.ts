@@ -93,13 +93,40 @@ export interface HistogramBin {
   targetCount: number;
 }
 
+export interface HistogramOptions {
+  binCount?: number;
+  unitPrefix?: string;
+  unitSuffix?: string;
+}
+
+/** Format a compact bin edge with optional currency prefix and unit suffix. */
+export function formatHistogramEdge(
+  value: number,
+  unitPrefix = "",
+  unitSuffix = ""
+): string {
+  const rounded = Math.abs(value) < 1000 ? Math.round(value) : value;
+  const isNegative = rounded < 0;
+  const compact = formatCompact(Math.abs(rounded));
+  const sign = isNegative ? "-" : "";
+  return `${sign}${unitPrefix}${compact}${unitSuffix}`;
+}
+
 /** Build aligned histogram distributions for Drift Monitor comparison charts. */
 export function buildAlignedHistogram(
   baselineValues: number[],
   targetValues: number[],
-  binCount = 8,
+  binCountOrOptions: number | HistogramOptions = 8,
   unitSuffix = ""
 ): HistogramBin[] {
+  const options: HistogramOptions =
+    typeof binCountOrOptions === "number"
+      ? { binCount: binCountOrOptions, unitSuffix }
+      : binCountOrOptions;
+  const binCount = options.binCount ?? 8;
+  const prefix = options.unitPrefix ?? "";
+  const suffix = options.unitSuffix ?? "";
+
   const combined = [...baselineValues, ...targetValues];
   if (combined.length === 0) {
     return [];
@@ -113,7 +140,7 @@ export function buildAlignedHistogram(
     const start = minVal + idx * step;
     const end = idx === binCount - 1 ? maxVal : start + step;
     return {
-      label: `${formatCompact(start)}${unitSuffix}`,
+      label: formatHistogramEdge(start, prefix, suffix),
       start,
       end,
       baselinePct: 0,
@@ -161,6 +188,41 @@ export function formatEur(value: number | null): string {
   }).format(value);
 }
 
+/** Sum displayed whole-euro OPSD savings so totals match individual rounded rows. */
+export function computeTotalOpsdSavingsEur(
+  rows: { savings_eur: number | null }[]
+): number {
+  return rows.reduce(
+    (acc, row) => acc + (row.savings_eur !== null ? Math.round(row.savings_eur) : 0),
+    0
+  );
+}
+
+/** Format BKS gap percentages with deterministic half-up rounding across all views. */
+export function formatGapPct(
+  value: number | null | undefined,
+  decimals = 2
+): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "N/A";
+  }
+  const factor = 10 ** decimals;
+  const rounded = Math.round((value + Math.sign(value) * Number.EPSILON) * factor) / factor;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  return `${normalized.toFixed(decimals)}%`;
+}
+
+/** Format vehicle stop counts with proper singular and plural grammar. */
+export function formatStopCount(count: number): string {
+  return `${count} ${count === 1 ? "stop" : "stops"}`;
+}
+
+/** Map a PSI score onto the 0 to 1.0 capped percentage scale (0 to 100). */
+export function computePsiGaugePct(psi: number, cap = 1.0): number {
+  if (!Number.isFinite(psi) || psi <= 0) return 0;
+  return Math.min(100, (psi / cap) * 100);
+}
+
 export function formatNumber(
   value: number | null | undefined,
   decimals = 0
@@ -182,6 +244,9 @@ export function formatSigned(
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "N/A";
   }
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(decimals)}${suffix}`;
+  const factor = 10 ** decimals;
+  const rounded = Math.round((value + Math.sign(value) * Number.EPSILON) * factor) / factor;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const sign = normalized > 0 ? "+" : "";
+  return `${sign}${normalized.toFixed(decimals)}${suffix}`;
 }

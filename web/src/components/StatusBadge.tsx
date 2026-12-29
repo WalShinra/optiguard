@@ -5,7 +5,6 @@ interface StatusBadgeProps {
 
 function getStatusClasses(status: string): {
   text: string;
-  dot: string;
   border: string;
   bg: string;
 } {
@@ -18,17 +17,15 @@ function getStatusClasses(status: string): {
   ) {
     return {
       text: "text-pass",
-      dot: "bg-pass",
-      border: "border-pass/40",
+      border: "border-pass",
       bg: "bg-pass/[0.06]",
     };
   }
   if (upper === "WARN" || upper === "WARNING" || upper === "MODERATE_DRIFT") {
     return {
       text: "text-warn",
-      dot: "bg-warn",
-      border: "border-warn/40",
-      bg: "bg-warn/[0.07]",
+      border: "border-warn",
+      bg: "bg-warn/[0.06]",
     };
   }
   if (
@@ -40,28 +37,25 @@ function getStatusClasses(status: string): {
   ) {
     return {
       text: "text-fail",
-      dot: "bg-fail",
-      border: "border-fail/40",
+      border: "border-fail",
       bg: "bg-fail/[0.06]",
     };
   }
   return {
-    text: "text-muted",
-    dot: "bg-muted",
+    text: "text-slate",
     border: "border-rule",
-    bg: "bg-canvas",
+    bg: "bg-surface",
   };
 }
 
 export function StatusBadge({ status, size = "sm" }: StatusBadgeProps) {
   const palette = getStatusClasses(status);
-  const padding = size === "md" ? "px-2.5 py-1 text-xs" : "px-2 py-0.5 text-[11px]";
+  const padding = size === "md" ? "px-2.5 py-0.5 text-xs" : "px-2 py-0.5 text-[11px]";
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-sm border font-mono font-medium uppercase tracking-wider ${padding} ${palette.border} ${palette.bg} ${palette.text}`}
+      className={`inline-flex items-center rounded-sm border font-mono font-semibold uppercase tracking-[0.06em] ${padding} ${palette.border} ${palette.bg} ${palette.text}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${palette.dot}`} aria-hidden="true" />
       {status}
     </span>
   );

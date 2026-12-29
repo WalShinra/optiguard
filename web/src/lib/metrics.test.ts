@@ -9,6 +9,12 @@ import {
   buildAlignedHistogram,
   buildBksRoutes,
   computeEnergyPeakSummary,
+  computePsiGaugePct,
+  computeTotalOpsdSavingsEur,
+  formatEur,
+  formatGapPct,
+  formatNumber,
+  formatStopCount,
 } from "./metrics.ts";
 
 describe("OptiGuard web data loaders and metrics", () => {
@@ -56,12 +62,36 @@ describe("OptiGuard web data loaders and metrics", () => {
     assert.ok(peak.peakShavingMw >= 0);
   });
 
-  it("computes aligned percentage histograms summing to ~100%", () => {
+  it("computes aligned percentage histograms summing to ~100% with currency prefix", () => {
     const bins = buildAlignedHistogram([10, 20, 30, 40], [15, 25, 35, 45], 4);
     assert.equal(bins.length, 4);
     const sumBase = bins.reduce((acc, b) => acc + b.baselinePct, 0);
     const sumTarget = bins.reduce((acc, b) => acc + b.targetPct, 0);
     assert.ok(Math.abs(sumBase - 100) < 0.5);
     assert.ok(Math.abs(sumTarget - 100) < 0.5);
+
+    const priceBins = buildAlignedHistogram([0, 7, 13, 28], [-5, 10, 20, 35], {
+      binCount: 4,
+      unitPrefix: "€",
+    });
+    assert.equal(priceBins[0].label, "-€5");
+    assert.ok(priceBins.every((b) => b.label.startsWith("€") || b.label.startsWith("-€")));
+  });
+
+  it("keeps OPSD savings sum, BKS gap rounding, stop grammar, and PSI scale consistent", () => {
+    const benchmarks = loadBenchmarks();
+    const totalSavings = computeTotalOpsdSavingsEur(benchmarks.opsd.summary);
+    assert.equal(totalSavings, 1863405);
+    assert.equal(formatEur(totalSavings), "€1,863,405");
+
+    const a45 = benchmarks.cvrp.summary.find((row) => row.instance === "A-n45-k6");
+    assert.equal(formatGapPct(a45?.ortools_gap_pct), "13.67%");
+    assert.equal(formatNumber(1354), "1,354");
+
+    assert.equal(formatStopCount(1), "1 stop");
+    assert.equal(formatStopCount(6), "6 stops");
+
+    assert.ok(computePsiGaugePct(0.3336) > 25);
+    assert.equal(computePsiGaugePct(3.3251), 100);
   });
 });

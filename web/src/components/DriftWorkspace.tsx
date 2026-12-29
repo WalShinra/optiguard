@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import type { CvrpReportData, DriftReport, OpsdReportData } from "@/lib/types";
 import {
   buildAlignedHistogram,
+  computePsiGaugePct,
   formatEur,
+  formatGapPct,
   formatNumber,
   formatSigned,
   type HistogramBin,
@@ -18,7 +20,16 @@ interface DriftWorkspaceProps {
   cvrpReport: CvrpReportData;
 }
 
-function DistributionChart({
+interface ComparisonRow {
+  group: "Input" | "Solver";
+  metric: string;
+  baseline: string;
+  target: string;
+  delta: string;
+  tone?: "ink" | "pass" | "warn" | "fail" | "accent";
+}
+
+function OverlaidDistributionChart({
   title,
   baselineLabel,
   targetLabel,
@@ -29,6 +40,8 @@ function DistributionChart({
   targetLabel: string;
   bins: HistogramBin[];
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
   const maxPct = Math.max(
     10,
     ...bins.flatMap((b) => [b.baselinePct, b.targetPct])
@@ -36,35 +49,43 @@ function DistributionChart({
   const roundedMax = Math.ceil(maxPct / 10) * 10;
 
   const W = 720;
-  const H = 250;
+  const H = 260;
   const PAD_L = 44;
   const PAD_R = 16;
-  const PAD_T = 22;
+  const PAD_T = 20;
   const PAD_B = 42;
   const plotW = W - PAD_L - PAD_R;
   const plotH = H - PAD_T - PAD_B;
-  const groupW = bins.length > 0 ? plotW / bins.length : plotW;
-  const barW = Math.max(8, Math.min(24, groupW * 0.34));
+  const slotW = bins.length > 0 ? plotW / bins.length : plotW;
+  const barW = Math.max(18, slotW - 10);
+
+  const hoveredBin = hoveredIdx !== null ? bins[hoveredIdx] ?? null : null;
 
   return (
-    <div className="rounded-sm border border-rule bg-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
-        <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
+    <section className="flex flex-col border-t-2 border-rule-heavy pt-3">
+      <div className="mb-2.5 space-y-1">
+        <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
           {title}
         </h3>
-        <div className="flex items-center gap-4 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-ink">
-            <span className="h-2.5 w-2.5 bg-ink" aria-hidden="true" />
+            <span
+              className="h-2.5 w-2.5 border border-ink bg-ink/20"
+              aria-hidden="true"
+            />
             {baselineLabel}
           </span>
           <span className="inline-flex items-center gap-1.5 text-ink">
-            <span className="h-2.5 w-2.5 bg-signal" aria-hidden="true" />
+            <span
+              className="h-2.5 w-2.5 border border-accent bg-accent/45"
+              aria-hidden="true"
+            />
             {targetLabel}
           </span>
         </div>
       </div>
 
-      <div className="bg-chart p-3">
+      <div className="lab-graph-paper border border-rule p-2.5">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           role="img"
@@ -81,14 +102,14 @@ function DistributionChart({
                   y1={y}
                   x2={PAD_L + plotW}
                   y2={y}
-                  stroke="#E9E7E0"
+                  stroke="#E2E8F0"
                   strokeWidth={1}
                 />
                 <text
                   x={PAD_L - 8}
                   y={y + 3}
                   textAnchor="end"
-                  className="fill-muted font-mono text-[10px]"
+                  className="fill-slate font-mono text-[10px]"
                 >
                   {val}%
                 </text>
@@ -97,38 +118,71 @@ function DistributionChart({
           })}
 
           {bins.map((bin, idx) => {
-            const cx = PAD_L + idx * groupW + groupW / 2;
+            const slotX = PAD_L + idx * slotW;
+            const cx = slotX + slotW / 2;
+            const barX = cx - barW / 2;
             const bH = (bin.baselinePct / roundedMax) * plotH;
             const tH = (bin.targetPct / roundedMax) * plotH;
+            const isHovered = hoveredIdx === idx;
+
             return (
-              <g key={idx}>
+              <g
+                key={idx}
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+                className="cursor-pointer"
+              >
                 <rect
-                  x={cx - barW - 2}
-                  y={PAD_T + plotH - bH}
-                  width={barW}
-                  height={bH}
-                  fill="#18191B"
-                >
-                  <title>
-                    {baselineLabel}: {bin.baselinePct}% ({bin.baselineCount} pts)
-                  </title>
-                </rect>
-                <rect
-                  x={cx + 2}
-                  y={PAD_T + plotH - tH}
-                  width={barW}
-                  height={tH}
-                  fill="#E05A1E"
-                >
-                  <title>
-                    {targetLabel}: {bin.targetPct}% ({bin.targetCount} pts)
-                  </title>
-                </rect>
+                  x={slotX}
+                  y={PAD_T}
+                  width={slotW}
+                  height={plotH}
+                  fill={isHovered ? "#F8FAFC" : "transparent"}
+                />
+
+                {/* Baseline distribution bar */}
+                {bH > 0 && (
+                  <rect
+                    x={barX}
+                    y={PAD_T + plotH - bH}
+                    width={barW}
+                    height={bH}
+                    fill="#0F1115"
+                    fillOpacity={isHovered ? 0.28 : 0.18}
+                    stroke="#0F1115"
+                    strokeWidth={1.4}
+                  >
+                    <title>
+                      {baselineLabel}: {bin.baselinePct}% ({bin.baselineCount} pts)
+                    </title>
+                  </rect>
+                )}
+
+                {/* Target distribution overlaid bar (slightly inset horizontally for clarity) */}
+                {tH > 0 && (
+                  <rect
+                    x={barX + 5}
+                    y={PAD_T + plotH - tH}
+                    width={Math.max(8, barW - 10)}
+                    height={tH}
+                    fill="#0052CC"
+                    fillOpacity={isHovered ? 0.56 : 0.42}
+                    stroke="#0052CC"
+                    strokeWidth={1.5}
+                  >
+                    <title>
+                      {targetLabel}: {bin.targetPct}% ({bin.targetCount} pts)
+                    </title>
+                  </rect>
+                )}
+
                 <text
                   x={cx}
-                  y={PAD_T + plotH + 16}
+                  y={PAD_T + plotH + 18}
                   textAnchor="middle"
-                  className="fill-muted font-mono text-[10px]"
+                  className={`font-mono text-[10px] ${
+                    isHovered ? "fill-ink font-semibold" : "fill-slate"
+                  }`}
                 >
                   {bin.label}
                 </text>
@@ -141,43 +195,122 @@ function DistributionChart({
             y1={PAD_T + plotH}
             x2={PAD_L + plotW}
             y2={PAD_T + plotH}
-            stroke="#CFCDC6"
-            strokeWidth={1}
+            stroke="#0F1115"
+            strokeWidth={1.2}
           />
         </svg>
       </div>
-    </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule py-2 font-mono text-[11px] tabular-nums text-slate">
+        {hoveredBin ? (
+          <>
+            <span>
+              Bin start <strong className="text-ink">{hoveredBin.label}</strong>
+            </span>
+            <div className="flex items-center gap-4">
+              <span>
+                {baselineLabel}:{" "}
+                <strong className="text-ink">
+                  {hoveredBin.baselinePct.toFixed(1)}% ({hoveredBin.baselineCount})
+                </strong>
+              </span>
+              <span>
+                {targetLabel}:{" "}
+                <strong className="text-accent">
+                  {hoveredBin.targetPct.toFixed(1)}% ({hoveredBin.targetCount})
+                </strong>
+              </span>
+            </div>
+          </>
+        ) : (
+          <span>Hover any bin to inspect exact baseline and target frequencies.</span>
+        )}
+      </div>
+    </section>
   );
 }
 
-function PsiScaleMeter({ psi }: { psi: number }) {
-  // Visual gauge capped at 1.0 (0.10 moderate, 0.25 high)
-  const pct = Math.min(100, (psi / 1.0) * 100);
-  const color =
+/**
+ * Exact proportional PSI gauge on a 0.00 to 1.00+ capped scale.
+ * Threshold ticks (0.10 MOD at 10%, 0.25 HIGH at 25%) and labels share the exact same scale.
+ */
+function PsiScaleRuler({ psi }: { psi: number }) {
+  const fillPct = computePsiGaugePct(psi, 1.0);
+  const isCapped = psi > 1.0;
+  const barColor =
     psi >= 0.25 ? "bg-fail" : psi >= 0.1 ? "bg-warn" : "bg-pass";
+  const textColor =
+    psi >= 0.25 ? "text-fail" : psi >= 0.1 ? "text-warn" : "text-pass";
+
   return (
-    <div className="mt-2 space-y-1">
-      <div className="relative h-2 w-full overflow-hidden rounded-sm bg-canvas">
-        <div
-          className={`braun-bar h-full ${color}`}
-          style={{ width: `${Math.max(4, pct)}%` }}
-        />
-        <span
-          className="absolute top-0 bottom-0 w-px bg-ink/40"
-          style={{ left: "10%" }}
-          title="0.10 Moderate threshold"
-        />
-        <span
-          className="absolute top-0 bottom-0 w-px bg-ink/70"
-          style={{ left: "25%" }}
-          title="0.25 High drift threshold"
-        />
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
+        <span className="font-semibold uppercase tracking-[0.08em] text-slate">
+          PSI Scale (0.00 to 1.00 capped)
+        </span>
+        <span className={`font-semibold ${textColor}`}>
+          PSI = {psi.toFixed(4)}
+          {isCapped ? " (exceeds 1.00 cap)" : ` (${fillPct.toFixed(1)}% of scale)`}
+        </span>
       </div>
-      <div className="flex justify-between font-mono text-[10px] text-muted tabular-nums">
-        <span>0.00</span>
-        <span>0.10 MOD</span>
-        <span>0.25 HIGH</span>
-        <span>1.00+</span>
+
+      {/* Track with proportional threshold lines */}
+      <div className="relative pt-1">
+        <div className="relative h-3.5 w-full border border-rule bg-surface">
+          {/* Threshold zone tints */}
+          <div
+            className="absolute inset-y-0 left-0 bg-pass/[0.08]"
+            style={{ width: "10%" }}
+            aria-hidden="true"
+          />
+          <div
+            className="absolute inset-y-0 bg-warn/[0.08]"
+            style={{ left: "10%", width: "15%" }}
+            aria-hidden="true"
+          />
+
+          {/* Actual PSI fill */}
+          <div
+            className={`lab-bar relative z-10 h-full ${barColor}`}
+            style={{ width: `${fillPct}%` }}
+            role="meter"
+            aria-label="Population Stability Index"
+            aria-valuemin={0}
+            aria-valuemax={1}
+            aria-valuenow={Math.min(1, Number(psi.toFixed(4)))}
+            aria-valuetext={`PSI ${psi.toFixed(4)}`}
+          />
+
+          {/* Exact geometric threshold ticks at 10% and 25% */}
+          <span
+            className="pointer-events-none absolute -top-1 -bottom-1 z-20 w-[1.5px] bg-ink"
+            style={{ left: "10%" }}
+            title="0.10 Moderate drift threshold"
+          />
+          <span
+            className="pointer-events-none absolute -top-1 -bottom-1 z-20 w-[1.5px] bg-ink"
+            style={{ left: "25%" }}
+            title="0.25 High drift threshold"
+          />
+        </div>
+
+        {/* Scale labels anchored to exact proportional positions: 0%, 10%, 25%, 100% */}
+        <div className="relative mt-2 h-5 font-mono text-[10px] tabular-nums text-slate">
+          <span className="absolute left-0 top-0">0.00</span>
+          <span
+            className="absolute top-0 border-l border-rule pl-1 font-medium text-warn"
+            style={{ left: "10%" }}
+          >
+            0.10 MOD
+          </span>
+          <span
+            className="absolute top-0 border-l border-ink pl-1 font-semibold text-fail"
+            style={{ left: "25%" }}
+          >
+            0.25 HIGH
+          </span>
+          <span className="absolute right-0 top-0">1.00+</span>
+        </div>
       </div>
     </div>
   );
@@ -193,23 +326,30 @@ export function DriftWorkspace({
     domain === "opsd" ? opsdReport.drift : cvrpReport.drift;
 
   const opsdLoadBins = useMemo(() => {
-    const summerLoads = opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
-      (r) => r.load_mw
-    );
-    const winterLoads = opsdReport.instances.de_lu_winter_2020.solvers.ortools.schedule.map(
-      (r) => r.load_mw
-    );
-    return buildAlignedHistogram(summerLoads, winterLoads, 8, "");
+    const summerLoads =
+      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
+        (r) => r.load_mw
+      );
+    const winterLoads =
+      opsdReport.instances.de_lu_winter_2020.solvers.ortools.schedule.map(
+        (r) => r.load_mw
+      );
+    return buildAlignedHistogram(summerLoads, winterLoads, { binCount: 8 });
   }, [opsdReport]);
 
   const opsdPriceBins = useMemo(() => {
-    const summerPrices = opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
-      (r) => r.price_eur_mwh
-    );
-    const winterPrices = opsdReport.instances.de_lu_winter_2020.solvers.ortools.schedule.map(
-      (r) => r.price_eur_mwh
-    );
-    return buildAlignedHistogram(summerPrices, winterPrices, 8, "€");
+    const summerPrices =
+      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
+        (r) => r.price_eur_mwh
+      );
+    const winterPrices =
+      opsdReport.instances.de_lu_winter_2020.solvers.ortools.schedule.map(
+        (r) => r.price_eur_mwh
+      );
+    return buildAlignedHistogram(summerPrices, winterPrices, {
+      binCount: 8,
+      unitPrefix: "€",
+    });
   }, [opsdReport]);
 
   const cvrpDemandBins = useMemo(() => {
@@ -219,365 +359,290 @@ export function DriftWorkspace({
     const targetDemands = cvrpReport.instances["A-n60-k9"].nodes
       .filter((n) => n.node_id !== cvrpReport.instances["A-n60-k9"].depot_id)
       .map((n) => n.demand);
-    return buildAlignedHistogram(baseDemands, targetDemands, 8, "");
+    return buildAlignedHistogram(baseDemands, targetDemands, { binCount: 8 });
   }, [cvrpReport]);
 
   const cvrpRouteLoadBins = useMemo(() => {
-    const baseLoads = cvrpReport.instances["A-n32-k5"].solvers.ortools.routes.map(
-      (r) => r.load
-    );
-    const targetLoads = cvrpReport.instances["A-n60-k9"].solvers.ortools.routes.map(
-      (r) => r.load
-    );
-    return buildAlignedHistogram(baseLoads, targetLoads, 6, "");
+    const baseLoads =
+      cvrpReport.instances["A-n32-k5"].solvers.ortools.routes.map(
+        (r) => r.load
+      );
+    const targetLoads =
+      cvrpReport.instances["A-n60-k9"].solvers.ortools.routes.map(
+        (r) => r.load
+      );
+    return buildAlignedHistogram(baseLoads, targetLoads, { binCount: 6 });
   }, [cvrpReport]);
 
   const dd = activeDrift.data_drift;
   const sd = activeDrift.solution_drift;
 
+  const comparisonRows: ComparisonRow[] = useMemo(() => {
+    const rows: ComparisonRow[] = [
+      {
+        group: "Input",
+        metric: domain === "opsd" ? "Mean Grid Demand" : "Mean Node Demand",
+        baseline: `${formatNumber(dd.mean_demand_baseline, 1)} ${domain === "opsd" ? "MW" : "units"}`,
+        target: `${formatNumber(dd.mean_demand_target, 1)} ${domain === "opsd" ? "MW" : "units"}`,
+        delta: formatSigned(dd.mean_demand_delta_pct, 2, "%"),
+        tone: "ink",
+      },
+      {
+        group: "Input",
+        metric: domain === "opsd" ? "Peak Demand" : "Max Node Demand",
+        baseline: `${formatNumber(dd.max_demand_baseline, 0)} ${domain === "opsd" ? "MW" : "units"}`,
+        target: `${formatNumber(dd.max_demand_target, 0)} ${domain === "opsd" ? "MW" : "units"}`,
+        delta: formatSigned(dd.max_demand_delta_pct, 2, "%"),
+        tone: "ink",
+      },
+      {
+        group: "Input",
+        metric: "Missing Value Rate",
+        baseline: `${(dd.missing_rate_baseline * 100).toFixed(2)}%`,
+        target: `${(dd.missing_rate_target * 100).toFixed(2)}%`,
+        delta: formatSigned(dd.missing_rate_delta * 100, 2, " pts"),
+        tone: dd.missing_rate_target === 0 ? "pass" : "fail",
+      },
+    ];
+
+    if (domain === "opsd") {
+      rows.push(
+        {
+          group: "Input",
+          metric: "Renewable Generation Share",
+          baseline: `${dd.renewable_share_baseline?.toFixed(2) ?? "N/A"}%`,
+          target: `${dd.renewable_share_target?.toFixed(2) ?? "N/A"}%`,
+          delta: formatSigned(dd.renewable_share_delta_pct_pts, 2, " pts"),
+          tone: "pass",
+        },
+        {
+          group: "Input",
+          metric: "Mean Day-Ahead Price",
+          baseline:
+            dd.mean_price_baseline !== null
+              ? `€${dd.mean_price_baseline.toFixed(2)} / MWh`
+              : "N/A",
+          target:
+            dd.mean_price_target !== null
+              ? `€${dd.mean_price_target.toFixed(2)} / MWh`
+              : "N/A",
+          delta: formatSigned(dd.mean_price_delta_pct, 2, "%"),
+          tone: "ink",
+        }
+      );
+    }
+
+    if (sd) {
+      rows.push(
+        {
+          group: "Solver",
+          metric:
+            domain === "opsd"
+              ? "OR-Tools Objective Cost"
+              : "OR-Tools Total Distance",
+          baseline:
+            domain === "opsd"
+              ? formatEur(sd.objective_baseline)
+              : formatNumber(sd.objective_baseline),
+          target:
+            domain === "opsd"
+              ? formatEur(sd.objective_target)
+              : formatNumber(sd.objective_target),
+          delta: formatSigned(sd.objective_delta_pct, 2, "%"),
+          tone: "accent",
+        },
+        {
+          group: "Solver",
+          metric: "Solver Runtime",
+          baseline: `${formatNumber(sd.solve_time_ms_baseline, 1)} ms`,
+          target: `${formatNumber(sd.solve_time_ms_target, 1)} ms`,
+          delta: formatSigned(sd.solve_time_delta_pct, 2, "%"),
+          tone: "ink",
+        },
+        {
+          group: "Solver",
+          metric:
+            domain === "opsd"
+              ? "Thermal Fleet Utilization"
+              : "Truck Capacity Utilization",
+          baseline: `${sd.utilization_baseline_pct?.toFixed(2) ?? "N/A"}%`,
+          target: `${sd.utilization_target_pct?.toFixed(2) ?? "N/A"}%`,
+          delta: formatSigned(sd.utilization_delta_pct_pts, 2, " pts"),
+          tone: "ink",
+        }
+      );
+
+      if (domain === "cvrp") {
+        rows.push({
+          group: "Solver",
+          metric: "Gap to BKS",
+          baseline: formatGapPct(sd.gap_to_bks_baseline_pct),
+          target: formatGapPct(sd.gap_to_bks_target_pct),
+          delta: formatSigned(sd.gap_to_bks_delta_pct_pts, 2, " pts"),
+          tone: "warn",
+        });
+      } else {
+        const summerCycles = Number(
+          opsdReport.instances.de_lu_summer_2020.solvers.ortools.metrics
+            .battery_cycles ?? 0
+        );
+        const winterCycles = Number(
+          opsdReport.instances.de_lu_winter_2020.solvers.ortools.metrics
+            .battery_cycles ?? 0
+        );
+        rows.push({
+          group: "Solver",
+          metric: "Battery Cycles per Week",
+          baseline: `${summerCycles.toFixed(2)} cyc`,
+          target: `${winterCycles.toFixed(2)} cyc`,
+          delta: formatSigned(winterCycles - summerCycles, 2, " cyc"),
+          tone: "ink",
+        });
+      }
+    }
+
+    return rows;
+  }, [domain, dd, sd, opsdReport]);
+
+  const toneClass: Record<NonNullable<ComparisonRow["tone"]>, string> = {
+    ink: "text-ink",
+    pass: "text-pass",
+    warn: "text-warn",
+    fail: "text-fail",
+    accent: "text-accent",
+  };
+
   return (
-    <div className="space-y-4">
-      {/* Header + Domain Switcher */}
-      <section className="rounded-sm border border-rule bg-panel p-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-signal">
-              03 Drift Monitor / Distribution and Solution Stability
-            </p>
-            <h1 className="text-xl font-semibold text-ink">
-              Baseline vs Target Regime Shift
+    <div className="space-y-6">
+      {/* Header + Domain Switcher + Open Typographic Band */}
+      <header className="space-y-4 border-b-2 border-rule-heavy pb-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="font-serif text-3xl font-medium tracking-tight text-ink">
+              Drift Monitor
             </h1>
+            <span className="font-mono text-xs text-slate">
+              {activeDrift.baseline_name} vs {activeDrift.target_name}
+            </span>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Drift domain">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="Drift domain comparison"
+          >
             <button
               type="button"
               onClick={() => setDomain("opsd")}
-              className="braun-switch inline-flex items-center gap-2 px-3 py-2 font-mono text-xs"
-              data-active={domain === "opsd" ? "signal" : "false"}
+              className="lab-control px-3 py-1.5 font-mono text-xs font-medium"
+              data-active={domain === "opsd" ? "accent" : "false"}
+              aria-pressed={domain === "opsd"}
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  domain === "opsd" ? "bg-white" : "bg-fail"
-                }`}
-                aria-hidden="true"
-              />
-              OPSD: Summer 2020 vs Winter 2020
+              OPSD: Summer vs Winter 2020
             </button>
             <button
               type="button"
               onClick={() => setDomain("cvrp")}
-              className="braun-switch inline-flex items-center gap-2 px-3 py-2 font-mono text-xs"
-              data-active={domain === "cvrp" ? "signal" : "false"}
+              className="lab-control px-3 py-1.5 font-mono text-xs font-medium"
+              data-active={domain === "cvrp" ? "accent" : "false"}
+              aria-pressed={domain === "cvrp"}
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  domain === "cvrp" ? "bg-white" : "bg-fail"
-                }`}
-                aria-hidden="true"
-              />
               CVRPLIB: A-n32-k5 vs A-n60-k9
             </button>
           </div>
         </div>
-      </section>
 
-      {/* Dual Domain Summary Strip (always visible for direct comparison) */}
-      <section className="grid gap-4 md:grid-cols-2">
-        {[
-          {
-            key: "opsd" as const,
-            title: "OPSD DE_LU Energy",
-            pair: "de_lu_summer_2020 -> de_lu_winter_2020",
-            report: opsdReport.drift,
-          },
-          {
-            key: "cvrp" as const,
-            title: "CVRPLIB Augerat Set A",
-            pair: "A-n32-k5 -> A-n60-k9",
-            report: cvrpReport.drift,
-          },
-        ].map((item) => {
-          const selected = domain === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setDomain(item.key)}
-              className={`rounded-sm border p-4 text-left transition-colors ${
-                selected
-                  ? "border-ink bg-chart"
-                  : "border-rule bg-panel hover:bg-chart"
+        {/* Open Typographic Metric Band */}
+        <div className="grid grid-cols-1 gap-y-4 border-t border-rule pt-4 sm:grid-cols-3 sm:divide-x sm:divide-rule">
+          <div className="sm:pr-6">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+                Demand PSI
+              </span>
+              <StatusBadge status={activeDrift.status} />
+            </div>
+            <div
+              className={`mt-1.5 font-mono text-[42px] font-semibold leading-none tracking-tight tabular-nums sm:text-[48px] ${
+                dd.demand_psi >= 0.25
+                  ? "text-fail"
+                  : dd.demand_psi >= 0.1
+                    ? "text-warn"
+                    : "text-pass"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-ink">
-                  {item.title}
-                </span>
-                <StatusBadge status={item.report.status} />
-              </div>
-              <p className="mt-1 font-mono text-[11px] text-muted">{item.pair}</p>
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-rule pt-2.5 font-mono text-xs tabular-nums">
-                <div>
-                  <div className="text-[10px] uppercase text-muted">Demand PSI</div>
-                  <div className="font-semibold text-ink">
-                    {item.report.data_drift.demand_psi.toFixed(3)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase text-muted">Mean Delta</div>
-                  <div className="font-semibold text-ink">
-                    {formatSigned(item.report.data_drift.mean_demand_delta_pct, 2, "%")}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase text-muted">Cost Shift</div>
-                  <div className="font-semibold text-signal">
-                    {formatSigned(
-                      item.report.solution_drift?.objective_delta_pct,
-                      2,
-                      "%"
-                    )}
-                  </div>
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </section>
-
-      {/* Active Comparison Alert Bar */}
-      <section className="rounded-sm border border-rule bg-panel p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-2.5">
-          <div className="flex items-center gap-3">
-            <StatusBadge status={activeDrift.status} size="md" />
-            <h2 className="font-mono text-sm font-semibold text-ink">
-              {activeDrift.baseline_name} vs {activeDrift.target_name}
-            </h2>
+              {dd.demand_psi.toFixed(4)}
+            </div>
+            <p className="mt-1.5 font-mono text-xs text-slate">
+              Threshold: 0.10 moderate / 0.25 high
+            </p>
           </div>
-          <span className="font-mono text-xs text-muted">
-            Method: {sd?.method ?? "ortools"}
-          </span>
+
+          <div className="sm:px-6">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+              Mean Demand Shift
+            </div>
+            <div className="mt-1.5 font-mono text-[42px] font-semibold leading-none tracking-tight tabular-nums text-ink sm:text-[48px]">
+              {formatSigned(dd.mean_demand_delta_pct, 2, "%")}
+            </div>
+            <p className="mt-1.5 font-mono text-xs text-slate tabular-nums">
+              {formatNumber(dd.mean_demand_baseline, 1)} -&gt;{" "}
+              {formatNumber(dd.mean_demand_target, 1)}{" "}
+              {domain === "opsd" ? "MW" : "units"}
+            </p>
+          </div>
+
+          <div className="sm:pl-6">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+              Objective Cost Shift
+            </div>
+            <div className="mt-1.5 font-mono text-[42px] font-semibold leading-none tracking-tight tabular-nums text-accent sm:text-[48px]">
+              {formatSigned(sd?.objective_delta_pct, 2, "%")}
+            </div>
+            <p className="mt-1.5 font-mono text-xs text-slate tabular-nums">
+              Method: {sd?.method ?? "ortools"}
+            </p>
+          </div>
         </div>
 
-        <ul className="mt-3 grid gap-2 md:grid-cols-2">
+        {/* Full-Width Proportional PSI Ruler */}
+        <div className="border-t border-rule pt-4">
+          <PsiScaleRuler psi={dd.demand_psi} />
+        </div>
+      </header>
+
+      {/* Adaptive Flex-Wrap Alerts (zero empty grid cells for 3 or 4 alerts) */}
+      <section aria-label="Triggered drift alerts" className="space-y-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-slate">
+            Triggered Alerts ({activeDrift.alerts.length})
+          </h2>
+        </div>
+        <ul className="flex flex-wrap gap-2">
           {activeDrift.alerts.map((alert) => (
             <li
               key={alert}
-              className="flex items-start gap-2 rounded-sm border border-rule bg-chart px-3 py-2 font-mono text-xs text-ink"
+              className="min-w-[240px] flex-1 border border-rule border-l-2 border-l-warn bg-canvas px-3 py-2 font-mono text-xs text-ink"
             >
-              <span
-                className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warn"
-                aria-hidden="true"
-              />
-              <span>{alert}</span>
+              {alert}
             </li>
           ))}
         </ul>
       </section>
 
-      {/* Data Drift & Solution Drift Metric Cards */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Data Drift Panel */}
-        <section className="rounded-sm border border-rule bg-panel p-4">
-          <div className="mb-3 flex items-center justify-between border-b border-rule pb-2">
-            <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
-              Data Drift Metrics
-            </h2>
-            <span className="font-mono text-[11px] text-muted">Input Space</span>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-sm border border-rule bg-chart p-3">
-              <div className="font-mono text-[10px] uppercase text-muted">
-                Demand PSI Score
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-fail">
-                {dd.demand_psi.toFixed(4)}
-              </div>
-              <PsiScaleMeter psi={dd.demand_psi} />
-            </div>
-
-            <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-              <div className="text-[10px] uppercase text-muted">
-                Mean Demand Delta
-              </div>
-              <div className="mt-1 text-xl font-semibold text-ink">
-                {formatSigned(dd.mean_demand_delta_pct, 2, "%")}
-              </div>
-              <div className="mt-1 text-[11px] text-muted">
-                {formatNumber(dd.mean_demand_baseline, 1)} -&gt;{" "}
-                {formatNumber(dd.mean_demand_target, 1)}{" "}
-                {domain === "opsd" ? "MW" : "units"}
-              </div>
-            </div>
-
-            <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-              <div className="text-[10px] uppercase text-muted">
-                Peak / Max Demand
-              </div>
-              <div className="mt-1 text-lg font-semibold text-ink">
-                {formatSigned(dd.max_demand_delta_pct, 2, "%")}
-              </div>
-              <div className="mt-1 text-[11px] text-muted">
-                {formatNumber(dd.max_demand_baseline, 0)} -&gt;{" "}
-                {formatNumber(dd.max_demand_target, 0)}
-              </div>
-            </div>
-
-            <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-              <div className="text-[10px] uppercase text-muted">
-                Missing Value Rate
-              </div>
-              <div className="mt-1 text-lg font-semibold text-pass">
-                {(dd.missing_rate_target * 100).toFixed(2)}%
-              </div>
-              <div className="mt-1 text-[11px] text-muted">
-                Delta: {formatSigned(dd.missing_rate_delta * 100, 2, " pts")}
-              </div>
-            </div>
-
-            {domain === "opsd" && (
-              <>
-                <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-                  <div className="text-[10px] uppercase text-muted">
-                    Renewable Share Shift
-                  </div>
-                  <div className="mt-1 text-lg font-semibold text-pass">
-                    {formatSigned(dd.renewable_share_delta_pct_pts, 2, " pts")}
-                  </div>
-                  <div className="mt-1 text-[11px] text-muted">
-                    {dd.renewable_share_baseline?.toFixed(2)}% -&gt;{" "}
-                    {dd.renewable_share_target?.toFixed(2)}%
-                  </div>
-                </div>
-
-                <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-                  <div className="text-[10px] uppercase text-muted">
-                    Mean Day-Ahead Price
-                  </div>
-                  <div className="mt-1 text-lg font-semibold text-ink">
-                    {formatSigned(dd.mean_price_delta_pct, 2, "%")}
-                  </div>
-                  <div className="mt-1 text-[11px] text-muted">
-                    €{dd.mean_price_baseline?.toFixed(2)} -&gt; €
-                    {dd.mean_price_target?.toFixed(2)} / MWh
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
-
-        {/* Solution Drift Panel */}
-        <section className="rounded-sm border border-rule bg-panel p-4">
-          <div className="mb-3 flex items-center justify-between border-b border-rule pb-2">
-            <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
-              Solution Drift Metrics
-            </h2>
-            <span className="font-mono text-[11px] text-muted">
-              Solver Space ({sd?.method ?? "ortools"})
-            </span>
-          </div>
-
-          {sd && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-                <div className="text-[10px] uppercase text-muted">
-                  Objective Cost Shift
-                </div>
-                <div className="mt-1 text-xl font-semibold text-signal">
-                  {formatSigned(sd.objective_delta_pct, 2, "%")}
-                </div>
-                <div className="mt-1 text-[11px] text-muted">
-                  {domain === "opsd"
-                    ? `${formatEur(sd.objective_baseline)} -> ${formatEur(sd.objective_target)}`
-                    : `${formatNumber(sd.objective_baseline)} -> ${formatNumber(sd.objective_target)}`}
-                </div>
-              </div>
-
-              <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-                <div className="text-[10px] uppercase text-muted">
-                  Solver Runtime Shift
-                </div>
-                <div className="mt-1 text-xl font-semibold text-ink">
-                  {formatSigned(sd.solve_time_delta_pct, 2, "%")}
-                </div>
-                <div className="mt-1 text-[11px] text-muted">
-                  {formatNumber(sd.solve_time_ms_baseline, 1)} ms -&gt;{" "}
-                  {formatNumber(sd.solve_time_ms_target, 1)} ms
-                </div>
-              </div>
-
-              <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-                <div className="text-[10px] uppercase text-muted">
-                  {domain === "opsd"
-                    ? "Thermal Fleet Utilization"
-                    : "Truck Capacity Utilization"}
-                </div>
-                <div className="mt-1 text-lg font-semibold text-ink">
-                  {formatSigned(sd.utilization_delta_pct_pts, 2, " pts")}
-                </div>
-                <div className="mt-1 text-[11px] text-muted">
-                  {sd.utilization_baseline_pct?.toFixed(2)}% -&gt;{" "}
-                  {sd.utilization_target_pct?.toFixed(2)}%
-                </div>
-              </div>
-
-              <div className="rounded-sm border border-rule bg-chart p-3 font-mono tabular-nums">
-                <div className="text-[10px] uppercase text-muted">
-                  {domain === "opsd" ? "Battery Cycles Shift" : "Gap to BKS Shift"}
-                </div>
-                {domain === "cvrp" ? (
-                  <>
-                    <div className="mt-1 text-lg font-semibold text-warn">
-                      {formatSigned(sd.gap_to_bks_delta_pct_pts, 3, " pts")}
-                    </div>
-                    <div className="mt-1 text-[11px] text-muted">
-                      {sd.gap_to_bks_baseline_pct?.toFixed(2)}% -&gt;{" "}
-                      {sd.gap_to_bks_target_pct?.toFixed(3)}%
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="mt-1 text-lg font-semibold text-ink">
-                      {(
-                        Number(
-                          opsdReport.instances.de_lu_winter_2020.solvers.ortools.metrics
-                            .battery_cycles ?? 0
-                        ) -
-                        Number(
-                          opsdReport.instances.de_lu_summer_2020.solvers.ortools.metrics
-                            .battery_cycles ?? 0
-                        )
-                      ).toFixed(2)}{" "}
-                      cyc
-                    </div>
-                    <div className="mt-1 text-[11px] text-muted">
-                      {opsdReport.instances.de_lu_summer_2020.solvers.ortools.metrics.battery_cycles}{" "}
-                      -&gt;{" "}
-                      {opsdReport.instances.de_lu_winter_2020.solvers.ortools.metrics.battery_cycles}{" "}
-                      cycles/wk
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Distribution Comparison Charts */}
-      <section className="grid gap-4 lg:grid-cols-2">
+      {/* Overlaid Distribution Histograms (Side-by-Side) */}
+      <section
+        aria-label="Distribution histograms"
+        className="grid gap-6 lg:grid-cols-2"
+      >
         {domain === "opsd" ? (
           <>
-            <DistributionChart
+            <OverlaidDistributionChart
               title="Hourly Grid Load Distribution (MW)"
               baselineLabel="Summer 2020"
               targetLabel="Winter 2020"
               bins={opsdLoadBins}
             />
-            <DistributionChart
+            <OverlaidDistributionChart
               title="Day-Ahead Price Distribution (EUR/MWh)"
               baselineLabel="Summer 2020"
               targetLabel="Winter 2020"
@@ -586,13 +651,13 @@ export function DriftWorkspace({
           </>
         ) : (
           <>
-            <DistributionChart
+            <OverlaidDistributionChart
               title="Customer Demand Distribution (Units)"
               baselineLabel="A-n32-k5"
               targetLabel="A-n60-k9"
               bins={cvrpDemandBins}
             />
-            <DistributionChart
+            <OverlaidDistributionChart
               title="OR-Tools Truck Load Distribution (Max 100)"
               baselineLabel="A-n32-k5 (5 trucks)"
               targetLabel="A-n60-k9 (9 trucks)"
@@ -600,6 +665,77 @@ export function DriftWorkspace({
             />
           </>
         )}
+      </section>
+
+      {/* Side-by-Side Baseline vs Target Comparison Ledger */}
+      <section
+        aria-label="Baseline versus target metric ledger"
+        className="border-t-2 border-rule-heavy pt-4"
+      >
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-serif text-xl font-medium text-ink">
+            Baseline vs Target Comparison
+          </h2>
+          <span className="font-mono text-xs text-slate">
+            {activeDrift.baseline_name} -&gt; {activeDrift.target_name}
+          </span>
+        </div>
+
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="drift-comparison-caption"
+          className="lab-table-region border-y border-rule"
+        >
+          <table className="w-full border-collapse text-left text-xs">
+            <caption id="drift-comparison-caption" className="sr-only">
+              Side-by-side comparison of baseline and target input and solver metrics
+            </caption>
+            <thead>
+              <tr className="border-b border-rule-heavy bg-surface font-mono text-[11px] uppercase tracking-wider text-slate">
+                <th scope="col" className="px-3 py-2.5 font-semibold">Space</th>
+                <th scope="col" className="px-3 py-2.5 font-semibold">Metric</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                  Baseline ({activeDrift.baseline_name})
+                </th>
+                <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                  Target ({activeDrift.target_name})
+                </th>
+                <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                  Delta
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-rule bg-canvas font-mono tabular-nums">
+              {comparisonRows.map((row) => (
+                <tr key={`${row.group}-${row.metric}`} className="hover:bg-surface">
+                  <td className="whitespace-nowrap px-3 py-2.5 text-[11px] uppercase text-slate">
+                    {row.group}
+                  </td>
+                  <th
+                    scope="row"
+                    className="whitespace-nowrap px-3 py-2.5 font-sans text-xs font-medium text-ink"
+                  >
+                    {row.metric}
+                  </th>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right text-slate">
+                    {row.baseline}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-ink">
+                    {row.target}
+                  </td>
+                  <td
+                    className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold ${
+                      toneClass[row.tone ?? "ink"]
+                    }`}
+                  >
+                    {row.delta}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

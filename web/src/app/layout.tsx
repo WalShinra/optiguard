@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Sans, JetBrains_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { loadBenchmarks } from "@/lib/data";
 import { TopNav } from "@/components/TopNav";
+
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-newsreader",
+  display: "swap",
+});
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ["latin"],
@@ -21,7 +28,7 @@ const jetBrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "OptiGuard | Pre-Solve Data Gate, Solvers, and Drift Monitor",
   description:
-    "Open-source optimization telemetry across OPSD DE_LU energy dispatch and CVRPLIB Augerat Set A vehicle routing.",
+    "Optimization telemetry across OPSD DE_LU energy dispatch and CVRPLIB Augerat Set A vehicle routing.",
 };
 
 export default function RootLayout({
@@ -40,7 +47,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${ibmPlexSans.variable} ${jetBrainsMono.variable}`}
+      className={`${newsreader.variable} ${ibmPlexSans.variable} ${jetBrainsMono.variable}`}
     >
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
         <div className="flex min-h-screen flex-col">
@@ -50,11 +57,11 @@ export default function RootLayout({
             driftAlerts={driftAlerts}
             generatedAt={benchmarks.generated_at}
           />
-          <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
             {children}
           </main>
-          <footer className="border-t border-rule bg-panel">
-            <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-2 px-4 py-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <footer className="border-t border-rule bg-canvas">
+            <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-2 px-4 py-4 text-xs text-slate sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
                 <span className="font-semibold text-ink">OPTIGUARD v0.1.0</span>
                 <span>OPSD DE_LU (CC BY 4.0)</span>

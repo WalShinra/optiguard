@@ -6,8 +6,12 @@ import type {
   CvrpReportData,
   CvrpRouteDetail,
 } from "@/lib/types";
-import { buildBksRoutes } from "@/lib/metrics";
-import { AnimatedNumber } from "./AnimatedNumber";
+import {
+  buildBksRoutes,
+  formatGapPct,
+  formatNumber,
+  formatStopCount,
+} from "@/lib/metrics";
 import { StatusBadge } from "./StatusBadge";
 
 type CvrpSolverKey = "greedy" | "local_search" | "ortools" | "bks";
@@ -19,20 +23,20 @@ const SOLVER_OPTIONS: { key: CvrpSolverKey; label: string }[] = [
   { key: "greedy", label: "Greedy" },
   { key: "local_search", label: "Local Search" },
   { key: "ortools", label: "OR-Tools" },
-  { key: "bks", label: "BKS Optimal" },
+  { key: "bks", label: "BKS" },
 ];
 
-// High-contrast muted industrial route palette aligned with Braun functionalism
+// High-contrast Swiss route palette on pure white canvas
 const ROUTE_COLORS = [
-  "#E05A1E",
-  "#18191B",
-  "#166534",
+  "#0052CC",
+  "#0F1115",
+  "#15803D",
   "#B45309",
-  "#335C67",
-  "#7C3F2C",
-  "#4B5563",
-  "#991B1B",
-  "#2D6A4F",
+  "#B91C1C",
+  "#0369A1",
+  "#475569",
+  "#0F766E",
+  "#7C2D12",
 ];
 
 interface LogisticsWorkspaceProps {
@@ -48,6 +52,12 @@ function polylineLength(points: { x: number; y: number }[]): number {
     );
   }
   return Math.ceil(total);
+}
+
+function formatStopSequence(nodeIds: number[], depotId: number): string {
+  return nodeIds
+    .map((id, idx) => (idx === 0 && id === depotId ? `Depot ${id}` : `${id}`))
+    .join(" -> ");
 }
 
 export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
@@ -66,7 +76,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
   }, []);
 
   const instance = report.instances[instanceKey];
-  const activeRouteIdx = hoveredRouteIdx ?? pinnedRouteIdx;
+  const activeRouteIdx = pinnedRouteIdx ?? hoveredRouteIdx;
 
   const bksRoutes = useMemo(() => buildBksRoutes(instance), [instance]);
 
@@ -126,7 +136,6 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
     [instance.nodes]
   );
 
-  // Compute SVG viewport projection with crisp margins
   const bounds = useMemo(() => {
     const xs = instance.nodes.map((n) => n.x);
     const ys = instance.nodes.map((n) => n.y);
@@ -144,8 +153,8 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
     };
   }, [instance.nodes]);
 
-  const SVG_W = 760;
-  const SVG_H = 540;
+  const SVG_W = 800;
+  const SVG_H = 560;
   const PAD = 38;
 
   const project = (x: number, y: number) => {
@@ -176,6 +185,10 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
   const activeRouteDetail =
     activeRouteIdx !== null ? activeSolution.routes[activeRouteIdx] ?? null : null;
 
+  const telemetryStatus = !activeSolution.withinFleetLimit
+    ? "WARN"
+    : instance.audit.status;
+
   function handleInstanceChange(next: CvrpInstanceKey) {
     setInstanceKey(next);
     setHoveredRouteIdx(null);
@@ -188,160 +201,141 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
     setPinnedRouteIdx(null);
   }
 
+  const solveTimeText =
+    activeSolution.timeMs === null
+      ? "REF"
+      : `${formatNumber(activeSolution.timeMs, activeSolution.timeMs < 10 ? 2 : 1)} ms`;
+
   return (
-    <div className="space-y-4">
-      {/* Control Strip */}
-      <section className="rounded-sm border border-rule bg-panel p-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-signal">
-              01 Logistics CVRP / Augerat Set A
-            </p>
-            <h1 className="text-xl font-semibold text-ink">
-              Capacitated Vehicle Routing Visualizer
+    <div className="space-y-5">
+      {/* Compact Header + Open Typographic Strip */}
+      <header className="space-y-4 border-b-2 border-rule-heavy pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="font-serif text-3xl font-medium tracking-tight text-ink">
+              Logistics CVRP
             </h1>
+            <span className="font-mono text-xs text-slate">
+              CVRPLIB Augerat Set A / {instance.name}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 font-mono text-xs text-slate tabular-nums">
+            <span>{instance.dimension - 1} customers</span>
+            <span aria-hidden="true">/</span>
+            <span>cap {instance.capacity}</span>
+            <span aria-hidden="true">/</span>
+            <span>target {instance.num_vehicles} trucks</span>
+            <StatusBadge status={telemetryStatus} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-y-3 border-t border-rule pt-4 md:grid-cols-4 md:divide-x md:divide-rule">
+          <div className="pr-4">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+              Total Distance
+            </div>
+            <div className="mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums text-ink">
+              {formatNumber(activeSolution.cost)}
+            </div>
+            <div className="mt-1.5 font-mono text-xs text-slate tabular-nums">
+              BKS {formatNumber(instance.bks?.cost)}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            {/* Instance Selector */}
-            <div className="space-y-1">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                Instance
-              </div>
-              <div className="flex flex-wrap gap-1" role="group" aria-label="CVRP instance">
-                {INSTANCE_KEYS.map((key) => {
-                  const active = key === instanceKey;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => handleInstanceChange(key)}
-                      className="braun-switch inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs"
-                      data-active={active ? "true" : "false"}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          active ? "bg-signal" : "bg-rule-strong"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      {key}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="md:px-6">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+              Gap to BKS
             </div>
-
-            {/* Solver Selector */}
-            <div className="space-y-1">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                Active Solver
-              </div>
-              <div className="flex flex-wrap gap-1" role="group" aria-label="CVRP solver">
-                {SOLVER_OPTIONS.map((opt) => {
-                  const active = opt.key === solverKey;
-                  const activeMode =
-                    active && opt.key === "ortools"
-                      ? "signal"
-                      : active
-                        ? "true"
-                        : "false";
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => handleSolverChange(opt.key)}
-                      className="braun-switch inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs"
-                      data-active={activeMode}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          activeMode === "signal"
-                            ? "bg-white"
-                            : activeMode === "true"
-                              ? "bg-signal"
-                              : "bg-rule-strong"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+            <div
+              className={`mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums ${
+                activeSolution.gapPct === 0 ? "text-pass" : "text-ink"
+              }`}
+            >
+              {formatGapPct(activeSolution.gapPct)}
             </div>
+            <div className="mt-1.5 font-mono text-xs text-slate">
+              {activeSolution.gapPct === 0 ? "Matches published BKS" : "Above BKS"}
+            </div>
+          </div>
 
-            {/* Compare Overlay Toggle */}
-            <div className="space-y-1">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                Compare Overlay
-              </div>
-              <div className="flex gap-1" role="group" aria-label="Compare overlay">
-                {(["none", "greedy", "bks"] as OverlayKey[]).map((key) => {
-                  const active = key === overlayKey;
-                  const label =
-                    key === "none" ? "Off" : key === "greedy" ? "Greedy" : "BKS";
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setOverlayKey(key)}
-                      className="braun-switch px-2.5 py-1.5 font-mono text-xs"
-                      data-active={active ? "true" : "false"}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="pr-4 md:px-6">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+              Fleet Usage
+            </div>
+            <div
+              className={`mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums ${
+                activeSolution.withinFleetLimit ? "text-ink" : "text-warn"
+              }`}
+            >
+              {activeSolution.vehiclesUsed}/{instance.num_vehicles}
+            </div>
+            <div
+              className={`mt-1.5 font-mono text-xs ${
+                activeSolution.withinFleetLimit ? "text-slate" : "font-semibold text-warn"
+              }`}
+            >
+              {activeSolution.withinFleetLimit
+                ? "Within target fleet"
+                : "Exceeds target fleet"}
+            </div>
+          </div>
+
+          <div className="md:pl-6">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-slate">
+              Solve Time
+            </div>
+            <div className="mt-1 font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums text-ink">
+              {solveTimeText}
+            </div>
+            <div className="mt-1.5 font-mono text-xs text-slate">
+              {activeSolution.label}
             </div>
           </div>
         </div>
-      </section>
+      </header>
 
-      {/* Main Grid: 2D SVG Map + Side Telemetry Panel */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        {/* SVG Visualizer */}
-        <section className="flex flex-col rounded-sm border border-rule bg-panel lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
-            <div className="flex items-center gap-3 font-mono text-xs">
-              <span className="font-semibold text-ink">{instance.name}</span>
-              <span className="text-muted">
-                {instance.dimension - 1} customers / capacity {instance.capacity} / target{" "}
-                {instance.num_vehicles} trucks
-              </span>
-            </div>
-            <div className="flex items-center gap-3 font-mono text-[11px] text-muted">
+      {/* Canvas-First Asymmetric Split: 2/3 SVG Graph + 1/3 Controls & Truck Loads */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left 2/3: Large Route Canvas + Isolated Stop Sequence */}
+        <section className="flex flex-col lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-rule py-2 font-mono text-xs">
+            <div className="flex items-center gap-3">
+              <span className="font-semibold text-ink">{activeSolution.label}</span>
               {overlaySolution && (
-                <span>
+                <span className="text-slate">
                   Overlay: <strong className="text-ink">{overlaySolution.label}</strong> (
-                  {overlaySolution.cost})
+                  {formatNumber(overlaySolution.cost)})
                 </span>
               )}
-              {pinnedRouteIdx !== null && (
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-slate">
+              {pinnedRouteIdx !== null ? (
                 <button
                   type="button"
                   onClick={() => setPinnedRouteIdx(null)}
-                  className="text-signal hover:underline"
+                  className="font-semibold text-accent hover:underline"
                 >
-                  Clear lock
+                  Clear truck isolation
                 </button>
+              ) : (
+                <span>Click a route or truck bar to isolate stops</span>
               )}
             </div>
           </div>
 
-          <div className="relative bg-chart p-3">
+          <div className="lab-graph-paper border-b border-rule p-2 sm:p-3">
             <svg
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
               role="img"
               aria-label={`2D vehicle routes for ${instance.name} solved with ${activeSolution.label}`}
               className="h-auto w-full select-none"
             >
-              {/* Crisp Euclidean coordinate grid */}
-              {Array.from({ length: 5 }, (_, i) => {
-                const frac = i / 4;
+              {/* Fine engineering gridlines */}
+              {Array.from({ length: 9 }, (_, i) => {
+                const frac = i / 8;
                 const x = PAD + frac * (SVG_W - PAD * 2);
                 const y = PAD + frac * (SVG_H - PAD * 2);
+                const isMajor = i % 2 === 0;
                 const xVal = Math.round(
                   bounds.minX + frac * (bounds.maxX - bounds.minX)
                 );
@@ -355,7 +349,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       y1={PAD}
                       x2={x}
                       y2={SVG_H - PAD}
-                      stroke="#E9E7E0"
+                      stroke={isMajor ? "#E2E8F0" : "#F1F5F9"}
                       strokeWidth={1}
                     />
                     <line
@@ -363,25 +357,29 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                       y1={y}
                       x2={SVG_W - PAD}
                       y2={y}
-                      stroke="#E9E7E0"
+                      stroke={isMajor ? "#E2E8F0" : "#F1F5F9"}
                       strokeWidth={1}
                     />
-                    <text
-                      x={x}
-                      y={SVG_H - 14}
-                      textAnchor="middle"
-                      className="fill-muted font-mono text-[10px]"
-                    >
-                      {xVal}
-                    </text>
-                    <text
-                      x={14}
-                      y={y + 3}
-                      textAnchor="middle"
-                      className="fill-muted font-mono text-[10px]"
-                    >
-                      {yVal}
-                    </text>
+                    {isMajor && (
+                      <>
+                        <text
+                          x={x}
+                          y={SVG_H - 14}
+                          textAnchor="middle"
+                          className="fill-slate font-mono text-[10px]"
+                        >
+                          {xVal}
+                        </text>
+                        <text
+                          x={14}
+                          y={y + 3}
+                          textAnchor="middle"
+                          className="fill-slate font-mono text-[10px]"
+                        >
+                          {yVal}
+                        </text>
+                      </>
+                    )}
                   </g>
                 );
               })}
@@ -392,7 +390,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                 width={SVG_W - PAD * 2}
                 height={SVG_H - PAD * 2}
                 fill="none"
-                stroke="#CFCDC6"
+                stroke="#CBD5E1"
                 strokeWidth={1}
               />
 
@@ -406,17 +404,17 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         key={`overlay-${overlayKey}-${idx}`}
                         d={d}
                         fill="none"
-                        stroke="#7D7A72"
+                        stroke="#94A3B8"
                         strokeWidth={1.6}
                         strokeDasharray="5 4"
-                        opacity={activeRouteIdx !== null ? 0.22 : 0.65}
+                        opacity={activeRouteIdx !== null ? 0.2 : 0.7}
                       />
                     );
                   })}
                 </g>
               )}
 
-              {/* Active Solution Routes with stroke-dashoffset redraw animation */}
+              {/* Active Solution Routes with stroke-dashoffset redraw on solver change */}
               <g key={`${instanceKey}-${solverKey}`}>
                 {activeSolution.routes.map((route, idx) => {
                   const { d, length } = buildPathData(route);
@@ -426,7 +424,6 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
 
                   return (
                     <g key={`route-${route.vehicle_id}-${idx}`}>
-                      {/* Wide invisible hit target for easy hover and click */}
                       <path
                         d={d}
                         fill="none"
@@ -446,12 +443,12 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         strokeWidth={isFocused ? 3.2 : 2}
                         strokeLinecap="square"
                         strokeLinejoin="miter"
-                        opacity={isDimmed ? 0.14 : 0.95}
+                        opacity={isDimmed ? 0.14 : 0.96}
                         className="cvrp-route-path pointer-events-none"
                         style={
                           {
                             "--path-length": `${length}`,
-                            "--route-delay": `${idx * 35}ms`,
+                            "--route-delay": `${idx * 30}ms`,
                           } as React.CSSProperties
                         }
                       />
@@ -473,13 +470,14 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                   const color =
                     routeIdx >= 0
                       ? ROUTE_COLORS[routeIdx % ROUTE_COLORS.length]
-                      : "#5C5F66";
-                  const radius = Math.min(7, 3.2 + node.demand / 14);
+                      : "#475569";
+                  const radius = Math.min(7.5, 3.2 + node.demand / 14);
+                  const showNodeLabel = activeRouteIdx !== null && routeIdx === activeRouteIdx;
 
                   return (
                     <g
                       key={node.node_id}
-                      opacity={isInFocused ? 1 : 0.2}
+                      opacity={isInFocused ? 1 : 0.18}
                       className="cursor-pointer"
                       onMouseEnter={() => {
                         if (routeIdx >= 0) setHoveredRouteIdx(routeIdx);
@@ -499,8 +497,20 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         r={radius}
                         fill="#FFFFFF"
                         stroke={color}
-                        strokeWidth={1.75}
+                        strokeWidth={showNodeLabel ? 2.2 : 1.75}
                       />
+                      {showNodeLabel && (
+                        <text
+                          x={pt.x + radius + 4}
+                          y={pt.y + 3}
+                          stroke="#FFFFFF"
+                          strokeWidth={3}
+                          paintOrder="stroke"
+                          className="fill-ink font-mono text-[10px] font-semibold"
+                        >
+                          {node.node_id}
+                        </text>
+                      )}
                       <title>
                         Node #{node.node_id} | Demand: {node.demand} | Coords: ({node.x},{" "}
                         {node.y})
@@ -513,13 +523,13 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
               {depotPoint && (
                 <g aria-label="Depot location">
                   <rect
-                    x={depotPoint.x - 8}
-                    y={depotPoint.y - 8}
-                    width={16}
-                    height={16}
-                    fill="#E05A1E"
-                    stroke="#18191B"
-                    strokeWidth={1.75}
+                    x={depotPoint.x - 7}
+                    y={depotPoint.y - 7}
+                    width={14}
+                    height={14}
+                    fill="#0F1115"
+                    stroke="#0F1115"
+                    strokeWidth={1.5}
                   />
                   <rect
                     x={depotPoint.x - 3}
@@ -529,175 +539,198 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                     fill="#FFFFFF"
                   />
                   <text
-                    x={depotPoint.x + 12}
+                    x={depotPoint.x + 11}
                     y={depotPoint.y + 4}
                     className="fill-ink font-mono text-[11px] font-semibold"
                   >
-                    DEPOT
+                    DEPOT {instance.depot_id}
                   </text>
                 </g>
               )}
             </svg>
           </div>
 
-          {/* Hover / Active Route Readout Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule bg-panel px-4 py-2.5 font-mono text-xs tabular-nums">
+          {/* Isolated Truck Readout with Ordered Stop Sequence */}
+          <div className="border-b border-rule py-3 font-mono text-xs tabular-nums">
             {activeRouteDetail ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="inline-block h-2.5 w-2.5 rounded-sm"
-                    style={{
-                      backgroundColor:
-                        ROUTE_COLORS[
-                          (activeRouteIdx ?? 0) % ROUTE_COLORS.length
-                        ],
-                    }}
-                  />
-                  <span className="font-semibold text-ink">
-                    Truck #{activeRouteDetail.vehicle_id}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="inline-block h-3 w-3"
+                      style={{
+                        backgroundColor:
+                          ROUTE_COLORS[
+                            (activeRouteIdx ?? 0) % ROUTE_COLORS.length
+                          ],
+                      }}
+                    />
+                    <span className="font-semibold text-ink">
+                      Truck #{activeRouteDetail.vehicle_id}
+                    </span>
+                    <span className="text-slate">
+                      ({formatStopCount(activeRouteDetail.node_ids.length - 2)})
+                    </span>
+                    {pinnedRouteIdx === activeRouteIdx && (
+                      <span className="border border-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+                        ISOLATED
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <span>
+                      Load:{" "}
+                      <strong className="text-ink">
+                        {activeRouteDetail.load} / {instance.capacity}
+                      </strong>{" "}
+                      ({Math.round((100 * activeRouteDetail.load) / instance.capacity)}%)
+                    </span>
+                    <span>
+                      Distance:{" "}
+                      <strong className="text-ink">
+                        {formatNumber(activeRouteDetail.distance)}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+                <div className="bg-surface px-3 py-2 text-[11px] leading-relaxed text-ink">
+                  <span className="mr-2 font-semibold uppercase text-slate">
+                    Stop Sequence:
                   </span>
-                  <span className="text-muted">
-                    ({activeRouteDetail.node_ids.length - 2} stops)
+                  <span>
+                    {formatStopSequence(
+                      activeRouteDetail.node_ids,
+                      instance.depot_id
+                    )}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-4">
-                  <span>
-                    Load:{" "}
-                    <strong className="text-ink">
-                      {activeRouteDetail.load} / {instance.capacity}
-                    </strong>{" "}
-                    ({Math.round((100 * activeRouteDetail.load) / instance.capacity)}%)
-                  </span>
-                  <span>
-                    Distance:{" "}
-                    <strong className="text-ink">
-                      {activeRouteDetail.distance}
-                    </strong>
-                  </span>
-                </div>
-              </>
+              </div>
             ) : (
-              <span className="text-muted">
-                Hover or click any route on the map or truck list to isolate load and stop sequence.
-              </span>
+              <p className="text-slate">
+                Hover or click any route on the graph or truck bar on the right to inspect its ordered stop sequence.
+              </p>
             )}
           </div>
         </section>
 
-        {/* Right Telemetry Panel */}
-        <aside className="flex flex-col gap-4 lg:col-span-4">
-          {/* KPI Readouts */}
-          <section className="rounded-sm border border-rule bg-panel p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-rule pb-2">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Solver Telemetry
-              </span>
-              <StatusBadge status={instance.audit.status} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-sm border border-rule bg-chart p-3">
-                <div className="font-mono text-[10px] uppercase text-muted">
-                  Total Distance
-                </div>
-                <div className="mt-1 text-xl font-semibold text-ink">
-                  <AnimatedNumber value={activeSolution.cost} decimals={0} />
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] text-muted">
-                  BKS: {instance.bks?.cost ?? "N/A"}
-                </div>
+        {/* Right 1/3: Compact Controls + Truck Load Distribution */}
+        <aside className="flex flex-col gap-5 lg:col-span-4 lg:border-l lg:border-rule lg:pl-6">
+          {/* Compact Control Stack */}
+          <section aria-label="Solver controls" className="space-y-4 border-b border-rule pb-5">
+            <div className="space-y-1.5">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate">
+                Instance
               </div>
-
-              <div className="rounded-sm border border-rule bg-chart p-3">
-                <div className="font-mono text-[10px] uppercase text-muted">
-                  Gap to BKS
-                </div>
-                <div
-                  className={`mt-1 text-xl font-semibold ${
-                    activeSolution.gapPct === 0 ? "text-pass" : "text-ink"
-                  }`}
-                >
-                  <AnimatedNumber
-                    value={activeSolution.gapPct}
-                    decimals={2}
-                    suffix="%"
-                  />
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] text-muted">
-                  {activeSolution.gapPct === 0 ? "Matches BKS" : "Above BKS"}
-                </div>
-              </div>
-
-              <div className="rounded-sm border border-rule bg-chart p-3">
-                <div className="font-mono text-[10px] uppercase text-muted">
-                  Solve Time
-                </div>
-                <div className="mt-1 text-lg font-semibold text-ink">
-                  <AnimatedNumber
-                    value={activeSolution.timeMs}
-                    decimals={activeSolution.timeMs !== null && activeSolution.timeMs < 10 ? 2 : 1}
-                    suffix=" ms"
-                    fallback="REF"
-                  />
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] text-muted">
-                  {activeSolution.label}
-                </div>
-              </div>
-
-              <div className="rounded-sm border border-rule bg-chart p-3">
-                <div className="font-mono text-[10px] uppercase text-muted">
-                  Fleet Usage
-                </div>
-                <div
-                  className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
-                    activeSolution.withinFleetLimit ? "text-ink" : "text-warn"
-                  }`}
-                >
-                  {activeSolution.vehiclesUsed} / {instance.num_vehicles}
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] text-muted">
-                  {activeSolution.withinFleetLimit
-                    ? "Within limit"
-                    : "Exceeds target fleet"}
-                </div>
+              <div className="grid grid-cols-3 gap-1" role="group" aria-label="CVRP instance">
+                {INSTANCE_KEYS.map((key) => {
+                  const active = key === instanceKey;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleInstanceChange(key)}
+                      className="lab-control px-2 py-1.5 font-mono text-xs font-medium"
+                      data-active={active ? "true" : "false"}
+                      aria-pressed={active}
+                    >
+                      {key}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {overlaySolution && overlaySolution.cost !== null && activeSolution.cost !== null && (
-              <div className="mt-3 rounded-sm border border-rule bg-canvas px-3 py-2 font-mono text-xs tabular-nums">
-                <span className="text-muted">vs {overlaySolution.label}: </span>
-                <strong
-                  className={
-                    activeSolution.cost <= overlaySolution.cost
-                      ? "text-pass"
-                      : "text-fail"
-                  }
-                >
-                  {activeSolution.cost - overlaySolution.cost > 0 ? "+" : ""}
-                  {activeSolution.cost - overlaySolution.cost} dist
-                </strong>
+            <div className="space-y-1.5">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate">
+                Active Solver
               </div>
-            )}
+              <div className="grid grid-cols-2 gap-1" role="group" aria-label="CVRP solver">
+                {SOLVER_OPTIONS.map((opt) => {
+                  const active = opt.key === solverKey;
+                  const activeMode =
+                    active && opt.key === "ortools"
+                      ? "accent"
+                      : active
+                        ? "true"
+                        : "false";
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => handleSolverChange(opt.key)}
+                      className="lab-control px-2.5 py-1.5 font-mono text-xs font-medium"
+                      data-active={activeMode}
+                      aria-pressed={active}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate">
+                Compare Overlay
+              </div>
+              <div className="grid grid-cols-3 gap-1" role="group" aria-label="Compare overlay">
+                {(["none", "greedy", "bks"] as OverlayKey[]).map((key) => {
+                  const active = key === overlayKey;
+                  const label =
+                    key === "none" ? "Off" : key === "greedy" ? "Greedy" : "BKS";
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setOverlayKey(key)}
+                      className="lab-control px-2 py-1.5 font-mono text-xs font-medium"
+                      data-active={active ? "true" : "false"}
+                      aria-pressed={active}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {overlaySolution &&
+              overlaySolution.cost !== null &&
+              activeSolution.cost !== null && (
+                <div className="border-t border-rule pt-3 font-mono text-xs tabular-nums">
+                  <span className="text-slate">Delta vs {overlaySolution.label}: </span>
+                  <strong
+                    className={
+                      activeSolution.cost <= overlaySolution.cost
+                        ? "text-pass"
+                        : "text-fail"
+                    }
+                  >
+                    {activeSolution.cost - overlaySolution.cost > 0 ? "+" : ""}
+                    {formatNumber(activeSolution.cost - overlaySolution.cost)} dist
+                  </strong>
+                </div>
+              )}
           </section>
 
-          {/* Truck Load Distribution Bars */}
-          <section className="flex-1 rounded-sm border border-rule bg-panel p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-rule pb-2">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Load Distribution by Truck
-              </span>
-              <span className="font-mono text-[11px] text-muted tabular-nums">
-                Max {instance.capacity}
+          {/* Truck Load Distribution */}
+          <section aria-label="Truck load distribution" className="flex-1 space-y-3">
+            <div className="flex items-baseline justify-between border-b border-rule pb-2">
+              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+                Truck Loads ({activeSolution.routes.length})
+              </h2>
+              <span className="font-mono text-[11px] text-slate tabular-nums">
+                Cap {instance.capacity}
               </span>
             </div>
 
-            <div className="space-y-2">
+            <div className="divide-y divide-rule border-b border-rule">
               {activeSolution.routes.map((route, idx) => {
                 const pct = Math.min(100, (100 * route.load) / instance.capacity);
                 const color = ROUTE_COLORS[idx % ROUTE_COLORS.length];
                 const isSelected = activeRouteIdx === idx;
+                const isPinned = pinnedRouteIdx === idx;
+                const stopCount = route.node_ids.length - 2;
                 return (
                   <button
                     key={`bar-${route.vehicle_id}-${idx}`}
@@ -707,32 +740,35 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                     onClick={() =>
                       setPinnedRouteIdx((prev) => (prev === idx ? null : idx))
                     }
-                    className={`block w-full rounded-sm border px-2.5 py-2 text-left transition-colors ${
+                    aria-pressed={isPinned}
+                    className={`block w-full px-2 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       isSelected
-                        ? "border-ink bg-chart"
-                        : "border-rule bg-panel hover:bg-chart"
+                        ? "border-l-2 border-l-accent bg-surface pl-2.5"
+                        : "hover:bg-surface"
                     }`}
                   >
-                    <div className="mb-1 flex items-center justify-between font-mono text-[11px] tabular-nums">
-                      <span className="inline-flex items-center gap-2 font-medium text-ink">
+                    <div className="mb-1.5 flex items-center justify-between font-mono text-[11px] tabular-nums">
+                      <span className="inline-flex items-center gap-2 font-semibold text-ink">
                         <span
-                          className="h-2 w-2 rounded-sm"
+                          className="h-2.5 w-2.5"
                           style={{ backgroundColor: color }}
                           aria-hidden="true"
                         />
                         T{route.vehicle_id}
-                        <span className="font-normal text-muted">
-                          ({route.node_ids.length - 2} stops)
+                        <span className="font-normal text-slate">
+                          ({formatStopCount(stopCount)})
                         </span>
                       </span>
                       <span className="text-ink">
                         {route.load}/{instance.capacity}
-                        <span className="ml-2 text-muted">d={route.distance}</span>
+                        <span className="ml-2 text-slate">
+                          d={formatNumber(route.distance)}
+                        </span>
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-sm bg-canvas">
+                    <div className="h-1.5 w-full bg-gridline">
                       <div
-                        className="braun-bar h-full"
+                        className="lab-bar h-full"
                         style={{
                           width: `${pct}%`,
                           backgroundColor: color,

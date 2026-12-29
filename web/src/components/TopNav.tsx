@@ -11,10 +11,10 @@ interface TopNavProps {
 }
 
 const NAV_ITEMS = [
-  { href: "/", label: "Overview", code: "00" },
-  { href: "/logistics/", label: "Logistics CVRP", code: "01" },
-  { href: "/energy/", label: "Energy OPSD", code: "02" },
-  { href: "/drift/", label: "Drift Monitor", code: "03" },
+  { href: "/", label: "Overview" },
+  { href: "/logistics/", label: "Logistics CVRP" },
+  { href: "/energy/", label: "Energy OPSD" },
+  { href: "/drift/", label: "Drift Monitor" },
 ];
 
 export function TopNav({
@@ -27,15 +27,15 @@ export function TopNav({
   const normalized = pathname.endsWith("/") ? pathname : `${pathname}/`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-rule bg-panel">
-      <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6">
+    <header className="sticky top-0 z-30 border-b border-rule bg-canvas">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-1">
           <Link
             href="/"
-            className="flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+            className="flex items-center gap-2.5 py-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <span
-              className="inline-block h-2.5 w-2.5 rounded-full bg-signal"
+              className="inline-block h-3 w-3 border-2 border-ink bg-accent"
               aria-hidden="true"
             />
             <span className="font-mono text-sm font-semibold tracking-[0.14em] text-ink">
@@ -54,19 +54,19 @@ export function TopNav({
                   key={item.href}
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`braun-switch inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium ${
-                    isActive ? "" : "text-muted"
+                  className={`nav-link relative inline-flex items-center px-3 py-3.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    isActive
+                      ? "font-semibold text-ink"
+                      : "font-normal text-slate hover:text-ink"
                   }`}
-                  data-active={isActive ? "true" : "false"}
                 >
-                  <span
-                    className={`inline-block h-1.5 w-1.5 rounded-full ${
-                      isActive ? "bg-signal" : "bg-rule-strong"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="font-mono text-[10px] opacity-70">{item.code}</span>
                   <span>{item.label}</span>
+                  {isActive && (
+                    <span
+                      className="absolute inset-x-3 bottom-0 h-[2px] bg-accent"
+                      aria-hidden="true"
+                    />
+                  )}
                 </Link>
               );
             })}
@@ -74,23 +74,12 @@ export function TopNav({
         </div>
 
         <div
-          className="flex items-center gap-3 border border-rule bg-canvas px-2.5 py-1 font-mono text-[11px] tabular-nums"
+          className="flex items-center divide-x divide-rule py-2 font-mono text-[11px] tabular-nums"
           title={`Benchmark snapshot generated at ${generatedAt}`}
         >
-          <span className="inline-flex items-center gap-1.5 text-pass">
-            <span className="h-1.5 w-1.5 rounded-full bg-pass" aria-hidden="true" />
-            {passCount} PASS
-          </span>
-          <span className="text-rule-strong" aria-hidden="true">|</span>
-          <span className="inline-flex items-center gap-1.5 text-fail">
-            <span className="h-1.5 w-1.5 rounded-full bg-fail" aria-hidden="true" />
-            {failCount} FAIL
-          </span>
-          <span className="text-rule-strong" aria-hidden="true">|</span>
-          <span className="inline-flex items-center gap-1.5 text-warn">
-            <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden="true" />
-            {driftAlerts} DRIFT
-          </span>
+          <span className="pr-3 font-medium text-pass">{passCount} PASS</span>
+          <span className="px-3 font-medium text-fail">{failCount} FAIL</span>
+          <span className="pl-3 font-medium text-warn">{driftAlerts} DRIFT</span>
         </div>
       </div>
     </header>
