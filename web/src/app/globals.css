@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 :root {
+  --font-newsreader: "Newsreader";
+  --font-plus-jakarta: "Plus Jakarta Sans";
+  --font-jetbrains-mono: "JetBrains Mono";
   --bg-paper: #F6F3EC;
   --bg-paper-bright: #FAF8F4;
   --text-ink: #151412;

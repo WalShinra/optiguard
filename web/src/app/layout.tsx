@@ -1,30 +1,18 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import "@fontsource/newsreader/400.css";
+import "@fontsource/newsreader/500.css";
+import "@fontsource/newsreader/600.css";
+import "@fontsource/newsreader/400-italic.css";
+import "@fontsource/newsreader/500-italic.css";
+import "@fontsource/plus-jakarta-sans/400.css";
+import "@fontsource/plus-jakarta-sans/500.css";
+import "@fontsource/plus-jakarta-sans/600.css";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/500.css";
+import "@fontsource/jetbrains-mono/600.css";
 import "./globals.css";
 import { loadBenchmarks } from "@/lib/data";
 import { TopNav } from "@/components/TopNav";
-
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-newsreader",
-  display: "swap",
-});
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plus-jakarta",
-  display: "swap",
-});
-
-const jetBrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "OptiGuard | Pre-Solve Data Gate, Benchmarks, and Drift Atlas",
@@ -54,10 +42,7 @@ export default function RootLayout({
     .replace("+00:00", "Z");
 
   return (
-    <html
-      lang="en"
-      className={`${newsreader.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable}`}
-    >
+    <html lang="en">
       <body className="min-h-screen bg-paper font-sans text-ink antialiased">
         <div className="flex min-h-screen flex-col">
           <TopNav
