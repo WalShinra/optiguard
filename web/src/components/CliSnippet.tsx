@@ -79,9 +79,9 @@ export function CliSnippet() {
             return (
               <div
                 key={item.id}
-                className="flex flex-col justify-between gap-3 border-t border-ink/15 pt-4 md:border-l md:border-t-0 md:border-ink/20 md:pl-6 md:pt-0"
+                className="flex min-w-0 flex-col justify-between gap-3 border-t border-ink/15 pt-4 md:border-l md:border-t-0 md:border-ink/20 md:pl-6 md:pt-0"
               >
-                <div className="space-y-2.5">
+                <div className="min-w-0 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-cobalt">
                       {item.step}
@@ -95,9 +95,23 @@ export function CliSnippet() {
                       {isCopied ? "Copied" : "Copy"}
                     </button>
                   </div>
-                  <code className="block break-words font-mono text-xs leading-relaxed text-ink">
-                    $ {item.command}
-                  </code>
+                  <div
+                    tabIndex={0}
+                    aria-label={`${item.id} CLI command`}
+                    className="overflow-x-auto pb-1 font-mono text-xs leading-relaxed text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+                  >
+                    <code className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                      <span className="select-none text-graphite">$</span>
+                      {item.command.split(" ").map((token, idx) => (
+                        <span
+                          key={`${item.id}-tok-${idx}`}
+                          className="whitespace-nowrap"
+                        >
+                          {token}
+                        </span>
+                      ))}
+                    </code>
+                  </div>
                 </div>
                 <p className="text-xs leading-relaxed text-graphite">
                   {item.note}

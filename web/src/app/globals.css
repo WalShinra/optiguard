@@ -212,3 +212,41 @@ input[type="range"].atlas-scrubber::-moz-range-thumb {
     text-underline-offset: 6px;
   }
 }
+
+/* Printable A4 Audit Report Export Stylesheet */
+@page {
+  size: A4 portrait;
+  margin: 14mm 14mm 16mm 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background-color: #FFFFFF !important;
+    color: #151412 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .atlas-canvas {
+    background-color: #FFFFFF !important;
+  }
+
+  svg,
+  section,
+  table {
+    break-inside: avoid;
+  }
+
+  .cvrp-route-path {
+    animation: none !important;
+    stroke-dasharray: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}
+

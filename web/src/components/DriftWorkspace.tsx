@@ -13,7 +13,7 @@ import {
 } from "@/lib/metrics";
 import { StatusBadge } from "./StatusBadge";
 
-type DriftDomainTab = "opsd" | "cvrp";
+type DriftDomainTab = "opsd" | "opsd_cross_country" | "cvrp";
 
 interface DriftWorkspaceProps {
   opsdReport: OpsdReportData;
@@ -324,9 +324,16 @@ export function DriftWorkspace({
   cvrpReport,
 }: DriftWorkspaceProps) {
   const [domain, setDomain] = useState<DriftDomainTab>("opsd");
+  const hasCrossCountry = Boolean(opsdReport.cross_country_drift);
+
+  const isOpsdDomain = domain === "opsd" || domain === "opsd_cross_country";
 
   const activeDrift: DriftReport =
-    domain === "opsd" ? opsdReport.drift : cvrpReport.drift;
+    domain === "cvrp"
+      ? cvrpReport.drift
+      : domain === "opsd_cross_country" && opsdReport.cross_country_drift
+        ? opsdReport.cross_country_drift
+        : opsdReport.drift;
 
   const opsdLoadBins = useMemo(() => {
     const summerLoads =
@@ -350,6 +357,33 @@ export function DriftWorkspace({
         (r) => r.price_eur_mwh
       );
     return buildAlignedHistogram(summerPrices, winterPrices, {
+      binCount: 8,
+      unitPrefix: "€",
+    });
+  }, [opsdReport]);
+
+  const crossCountryLoadBins = useMemo(() => {
+    const deLoads =
+      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
+        (r) => r.load_mw
+      );
+    const dkLoads =
+      opsdReport.instances.dk_1_summer_2020?.solvers.ortools.schedule.map(
+        (r) => r.load_mw
+      ) ?? [];
+    return buildAlignedHistogram(deLoads, dkLoads, { binCount: 8 });
+  }, [opsdReport]);
+
+  const crossCountryPriceBins = useMemo(() => {
+    const dePrices =
+      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
+        (r) => r.price_eur_mwh
+      );
+    const dkPrices =
+      opsdReport.instances.dk_1_summer_2020?.solvers.ortools.schedule.map(
+        (r) => r.price_eur_mwh
+      ) ?? [];
+    return buildAlignedHistogram(dePrices, dkPrices, {
       binCount: 8,
       unitPrefix: "€",
     });
@@ -384,17 +418,17 @@ export function DriftWorkspace({
     const rows: ComparisonRow[] = [
       {
         group: "Input",
-        metric: domain === "opsd" ? "Mean Grid Demand" : "Mean Node Demand",
-        baseline: `${formatNumber(dd.mean_demand_baseline, 1)} ${domain === "opsd" ? "MW" : "units"}`,
-        target: `${formatNumber(dd.mean_demand_target, 1)} ${domain === "opsd" ? "MW" : "units"}`,
+        metric: isOpsdDomain ? "Mean Grid Demand" : "Mean Node Demand",
+        baseline: `${formatNumber(dd.mean_demand_baseline, 1)} ${isOpsdDomain ? "MW" : "units"}`,
+        target: `${formatNumber(dd.mean_demand_target, 1)} ${isOpsdDomain ? "MW" : "units"}`,
         delta: formatSigned(dd.mean_demand_delta_pct, 2, "%"),
         tone: "ink",
       },
       {
         group: "Input",
-        metric: domain === "opsd" ? "Peak Demand" : "Max Node Demand",
-        baseline: `${formatNumber(dd.max_demand_baseline, 0)} ${domain === "opsd" ? "MW" : "units"}`,
-        target: `${formatNumber(dd.max_demand_target, 0)} ${domain === "opsd" ? "MW" : "units"}`,
+        metric: isOpsdDomain ? "Peak Demand" : "Max Node Demand",
+        baseline: `${formatNumber(dd.max_demand_baseline, 0)} ${isOpsdDomain ? "MW" : "units"}`,
+        target: `${formatNumber(dd.max_demand_target, 0)} ${isOpsdDomain ? "MW" : "units"}`,
         delta: formatSigned(dd.max_demand_delta_pct, 2, "%"),
         tone: "ink",
       },
@@ -408,7 +442,7 @@ export function DriftWorkspace({
       },
     ];
 
-    if (domain === "opsd") {
+    if (isOpsdDomain) {
       rows.push(
         {
           group: "Input",
@@ -439,18 +473,15 @@ export function DriftWorkspace({
       rows.push(
         {
           group: "Solver",
-          metric:
-            domain === "opsd"
-              ? "OR-Tools Objective Cost"
-              : "OR-Tools Total Distance",
-          baseline:
-            domain === "opsd"
-              ? formatEur(sd.objective_baseline)
-              : formatNumber(sd.objective_baseline),
-          target:
-            domain === "opsd"
-              ? formatEur(sd.objective_target)
-              : formatNumber(sd.objective_target),
+          metric: isOpsdDomain
+            ? "OR-Tools Objective Cost"
+            : "OR-Tools Total Distance",
+          baseline: isOpsdDomain
+            ? formatEur(sd.objective_baseline)
+            : formatNumber(sd.objective_baseline),
+          target: isOpsdDomain
+            ? formatEur(sd.objective_target)
+            : formatNumber(sd.objective_target),
           delta: formatSigned(sd.objective_delta_pct, 2, "%"),
           tone: "cobalt",
         },
@@ -464,10 +495,9 @@ export function DriftWorkspace({
         },
         {
           group: "Solver",
-          metric:
-            domain === "opsd"
-              ? "Thermal Fleet Utilization"
-              : "Truck Capacity Utilization",
+          metric: isOpsdDomain
+            ? "Thermal Fleet Utilization"
+            : "Truck Capacity Utilization",
           baseline: `${sd.utilization_baseline_pct?.toFixed(2) ?? "N/A"}%`,
           target: `${sd.utilization_target_pct?.toFixed(2) ?? "N/A"}%`,
           delta: formatSigned(sd.utilization_delta_pct_pts, 2, " pts"),
@@ -485,27 +515,29 @@ export function DriftWorkspace({
           tone: "ochre",
         });
       } else {
-        const summerCycles = Number(
-          opsdReport.instances.de_lu_summer_2020.solvers.ortools.metrics
+        const baseKey = activeDrift.baseline_name as keyof OpsdReportData["instances"];
+        const targetKey = activeDrift.target_name as keyof OpsdReportData["instances"];
+        const baseCycles = Number(
+          opsdReport.instances[baseKey]?.solvers.ortools.metrics
             .battery_cycles ?? 0
         );
-        const winterCycles = Number(
-          opsdReport.instances.de_lu_winter_2020.solvers.ortools.metrics
+        const targetCycles = Number(
+          opsdReport.instances[targetKey]?.solvers.ortools.metrics
             .battery_cycles ?? 0
         );
         rows.push({
           group: "Solver",
           metric: "Battery Cycles per Week",
-          baseline: `${summerCycles.toFixed(2)} cyc`,
-          target: `${winterCycles.toFixed(2)} cyc`,
-          delta: formatSigned(winterCycles - summerCycles, 2, " cyc"),
+          baseline: `${baseCycles.toFixed(2)} cyc`,
+          target: `${targetCycles.toFixed(2)} cyc`,
+          delta: formatSigned(targetCycles - baseCycles, 2, " cyc"),
           tone: "ink",
         });
       }
     }
 
     return rows;
-  }, [domain, dd, sd, opsdReport]);
+  }, [domain, isOpsdDomain, dd, sd, opsdReport, activeDrift]);
 
   const toneClass: Record<NonNullable<ComparisonRow["tone"]>, string> = {
     ink: "text-ink",
@@ -545,7 +577,7 @@ export function DriftWorkspace({
                   : "font-normal text-graphite hover:text-ink"
               }`}
             >
-              OPSD: Summer vs Winter 2020
+              OPSD: Summer vs Winter
               {domain === "opsd" && (
                 <span
                   className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
@@ -553,6 +585,26 @@ export function DriftWorkspace({
                 />
               )}
             </button>
+            {hasCrossCountry && (
+              <button
+                type="button"
+                onClick={() => setDomain("opsd_cross_country")}
+                aria-pressed={domain === "opsd_cross_country"}
+                className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                  domain === "opsd_cross_country"
+                    ? "font-semibold text-ink"
+                    : "font-normal text-graphite hover:text-ink"
+                }`}
+              >
+                OPSD Cross-Country: DE_LU vs DK_1
+                {domain === "opsd_cross_country" && (
+                  <span
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setDomain("cvrp")}
@@ -605,7 +657,7 @@ export function DriftWorkspace({
             <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
               {formatNumber(dd.mean_demand_baseline, 1)} →{" "}
               {formatNumber(dd.mean_demand_target, 1)}{" "}
-              {domain === "opsd" ? "MW" : "units"}
+              {isOpsdDomain ? "MW" : "units"}
             </p>
           </div>
 
@@ -654,15 +706,30 @@ export function DriftWorkspace({
           <>
             <OverlaidDistributionChart
               title="Hourly Grid Load Distribution (MW)"
-              baselineLabel="Summer 2020"
-              targetLabel="Winter 2020"
+              baselineLabel="DE_LU Summer 2020"
+              targetLabel="DE_LU Winter 2020"
               bins={opsdLoadBins}
             />
             <OverlaidDistributionChart
               title="Day-Ahead Price Distribution (EUR/MWh)"
-              baselineLabel="Summer 2020"
-              targetLabel="Winter 2020"
+              baselineLabel="DE_LU Summer 2020"
+              targetLabel="DE_LU Winter 2020"
               bins={opsdPriceBins}
+            />
+          </>
+        ) : domain === "opsd_cross_country" ? (
+          <>
+            <OverlaidDistributionChart
+              title="Cross-Country Grid Load Distribution (MW)"
+              baselineLabel="DE_LU Summer"
+              targetLabel="DK_1 Summer"
+              bins={crossCountryLoadBins}
+            />
+            <OverlaidDistributionChart
+              title="Cross-Country Day-Ahead Price Distribution (EUR/MWh)"
+              baselineLabel="DE_LU Summer"
+              targetLabel="DK_1 Summer"
+              bins={crossCountryPriceBins}
             />
           </>
         ) : (

@@ -61,3 +61,5 @@ jobs:
           test -f out/logistics/index.html
           test -f out/energy/index.html
           test -f out/drift/index.html
+          test -f out/playground/index.html
+          test -f out/methodology/index.html

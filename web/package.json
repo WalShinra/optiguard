@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test src/lib/metrics.test.ts"
+    "test": "node --test src/lib/metrics.test.ts src/lib/dataGate.test.ts"
   },
   "dependencies": {
     "next": "15.5.7",

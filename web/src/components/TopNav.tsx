@@ -15,6 +15,8 @@ const NAV_ITEMS = [
   { href: "/logistics/", label: "Logistics CVRP" },
   { href: "/energy/", label: "Energy OPSD" },
   { href: "/drift/", label: "Drift Monitor" },
+  { href: "/playground/", label: "Playground" },
+  { href: "/methodology/", label: "Methodology" },
 ];
 
 export function TopNav({
@@ -27,7 +29,7 @@ export function TopNav({
   const normalized = pathname.endsWith("/") ? pathname : `${pathname}/`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-ink/15 bg-paper">
+    <header className="sticky top-0 z-30 border-b border-ink/15 bg-paper print:hidden">
       <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link

@@ -95,6 +95,62 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
   const totalCount = opsdRows.length + cvrpRows.length;
   const showOpsd = domain === "all" || domain === "opsd";
   const showCvrp = domain === "all" || domain === "cvrp";
+  const setARows = cvrpRows.filter((row) => !row.instance.startsWith("X-"));
+  const setXRows = cvrpRows.filter((row) => row.instance.startsWith("X-"));
+
+  function renderCvrpRow(row: CvrpSummaryRow) {
+    const tone = getCvrpGapTone(row.ortools_gap_pct);
+    return (
+      <tr
+        key={row.instance}
+        className="transition-colors hover:bg-ink/[0.025]"
+      >
+        <td className="whitespace-nowrap py-4 pr-4 font-mono text-[11px] text-graphite">
+          {row.instance.startsWith("X-") ? "CVRPLIB Set X" : "CVRPLIB Set A"}
+        </td>
+        <th
+          scope="row"
+          className="whitespace-nowrap px-4 py-4 font-mono text-xs font-medium text-ink"
+        >
+          {row.instance}
+          <span className="ml-2 font-normal text-graphite">
+            {row.dimension}n / {row.num_vehicles}k
+          </span>
+        </th>
+        <td className="whitespace-nowrap px-4 py-4">
+          <StatusBadge status={row.audit_status} />
+        </td>
+        <td className="px-4 py-4">
+          {row.ortools_cost !== null && row.greedy_cost !== null ? (
+            <DumbbellRange
+              leftLabel={`OR: ${formatNumber(row.ortools_cost)}`}
+              rightLabel={`Greedy: ${formatNumber(row.greedy_cost)}`}
+              leftPct={computeCvrpDotLeftPct(row)}
+              dotColorClass={tone.dot}
+            />
+          ) : (
+            <span className="font-mono text-xs text-vermilion">
+              Solver halted by pre-solve gate
+            </span>
+          )}
+        </td>
+        <td className="whitespace-nowrap px-4 py-4 text-right font-mono text-xs tabular-nums">
+          <span className={`font-medium ${tone.text}`}>
+            {formatGapPct(row.ortools_gap_pct)} vs BKS{" "}
+            {formatNumber(row.bks_cost)}
+          </span>
+        </td>
+        <td className="whitespace-nowrap py-4 pl-4 text-right">
+          <Link
+            href={`/logistics/?instance=${row.instance}`}
+            className="font-mono text-xs font-medium text-cobalt hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+          >
+            Routes →
+          </Link>
+        </td>
+      </tr>
+    );
+  }
 
   return (
     <section aria-label="Interactive benchmark ledger" className="pt-2">
@@ -104,8 +160,8 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
             Benchmark Ledger
           </h2>
           <p className="mt-1 text-sm text-graphite">
-            Greedy baseline vs OR-Tools solver across public datasets, plotted
-            against BKS.
+            Greedy baseline vs OR-Tools solver across OPSD DE_LU and DK_1 weeks
+            and CVRPLIB Set A and Set X instances, plotted against BKS.
           </p>
         </div>
 
@@ -155,8 +211,8 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
       >
         <table className="w-full border-collapse text-left text-xs">
           <caption id="overview-benchmark-caption" className="sr-only">
-            Benchmark summary across OPSD DE_LU energy dispatch and CVRPLIB
-            Augerat Set A vehicle routing instances
+            Benchmark summary across OPSD DE_LU and DK_1 energy dispatch and
+            CVRPLIB Augerat Set A and Uchoa Set X vehicle routing instances
           </caption>
           <thead>
             <tr className="border-b border-ink/15 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
@@ -181,6 +237,17 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-ink/15">
+            {showOpsd && (
+              <tr className="bg-ink/[0.025]">
+                <th
+                  colSpan={6}
+                  scope="colgroup"
+                  className="py-2 pr-4 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-graphite"
+                >
+                  Energy Dispatch · OPSD DE_LU &amp; DK_1 ({opsdRows.length} weeks)
+                </th>
+              </tr>
+            )}
             {showOpsd &&
               opsdRows.map((row) => {
                 const isFailed = row.audit_status === "FAIL";
@@ -244,62 +311,37 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
                 );
               })}
 
-            {showCvrp &&
-              cvrpRows.map((row) => {
-                const tone = getCvrpGapTone(row.ortools_gap_pct);
-                return (
-                  <tr
-                    key={row.instance}
-                    className="transition-colors hover:bg-ink/[0.025]"
+            {showCvrp && setARows.length > 0 && (
+              <>
+                <tr className="bg-ink/[0.025]">
+                  <th
+                    colSpan={6}
+                    scope="colgroup"
+                    className="py-2 pr-4 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-graphite"
                   >
-                    <td className="whitespace-nowrap py-4 pr-4 font-mono text-[11px] text-graphite">
-                      {row.instance.startsWith("X-")
-                        ? "CVRPLIB Set X"
-                        : "CVRPLIB Set A"}
-                    </td>
-                    <th
-                      scope="row"
-                      className="whitespace-nowrap px-4 py-4 font-mono text-xs font-medium text-ink"
-                    >
-                      {row.instance}
-                      <span className="ml-2 font-normal text-graphite">
-                        {row.dimension}n / {row.num_vehicles}k
-                      </span>
-                    </th>
-                    <td className="whitespace-nowrap px-4 py-4">
-                      <StatusBadge status={row.audit_status} />
-                    </td>
-                    <td className="px-4 py-4">
-                      {row.ortools_cost !== null && row.greedy_cost !== null ? (
-                        <DumbbellRange
-                          leftLabel={`OR: ${formatNumber(row.ortools_cost)}`}
-                          rightLabel={`Greedy: ${formatNumber(row.greedy_cost)}`}
-                          leftPct={computeCvrpDotLeftPct(row)}
-                          dotColorClass={tone.dot}
-                        />
-                      ) : (
-                        <span className="font-mono text-xs text-vermilion">
-                          Solver halted by pre-solve gate
-                        </span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-right font-mono text-xs tabular-nums">
-                      <span className={`font-medium ${tone.text}`}>
-                        {formatGapPct(row.ortools_gap_pct)} vs BKS{" "}
-                        {formatNumber(row.bks_cost)}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap py-4 pl-4 text-right">
-                      <Link
-                        href={`/logistics/?instance=${row.instance}`}
-                        className="font-mono text-xs font-medium text-cobalt hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
-                      >
-                        Routes →
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
+                    Logistics Routing · CVRPLIB Augerat Set A ({setARows.length}{" "}
+                    instances)
+                  </th>
+                </tr>
+                {setARows.map(renderCvrpRow)}
+              </>
+            )}
+
+            {showCvrp && setXRows.length > 0 && (
+              <>
+                <tr className="bg-ink/[0.025]">
+                  <th
+                    colSpan={6}
+                    scope="colgroup"
+                    className="py-2 pr-4 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-graphite"
+                  >
+                    Logistics Routing · CVRPLIB Uchoa Set X ({setXRows.length}{" "}
+                    large-scale instances)
+                  </th>
+                </tr>
+                {setXRows.map(renderCvrpRow)}
+              </>
+            )}
           </tbody>
         </table>
       </div>

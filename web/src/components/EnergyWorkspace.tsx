@@ -10,6 +10,7 @@ import {
   computeEnergyPeakSummary,
   formatEur,
   formatNumber,
+  formatSigned,
 } from "@/lib/metrics";
 import { StatusBadge } from "./StatusBadge";
 
@@ -28,6 +29,7 @@ interface HourlyPoint {
   wind_mw: number | null;
   net_load_mw: number | null;
   price_eur_mwh: number | null;
+  shadow_price_eur_mwh: number | null;
   greedy: EnergyHourSchedule | null;
   ortools: EnergyHourSchedule | null;
 }
@@ -65,6 +67,15 @@ function formatPriceEur(price: number): string {
     : `€${price.toFixed(2)}`;
 }
 
+function formatPowerTick(mw: number): string {
+  if (mw === 0) return "0";
+  if (mw >= 1000) {
+    const k = mw / 1000;
+    return `${Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)}k`;
+  }
+  return `${Math.round(mw)}`;
+}
+
 function buildSegmentedPath(
   values: (number | null)[],
   xForIndex: (i: number) => number,
@@ -93,6 +104,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
   const [showSolar, setShowSolar] = useState(true);
   const [showWind, setShowWind] = useState(true);
   const [showNetLoad, setShowNetLoad] = useState(true);
+  const [showShadowPrice, setShowShadowPrice] = useState(true);
   const [expandNegativeSamples, setExpandNegativeSamples] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingRef = useRef(false);
@@ -128,6 +140,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           wind_mw: orRow.wind_mw,
           net_load_mw: orRow.net_load_mw,
           price_eur_mwh: orRow.price_eur_mwh,
+          shadow_price_eur_mwh: orRow.shadow_price_eur_mwh ?? null,
           greedy: grRow,
           ortools: orRow,
         };
@@ -147,6 +160,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
         wind_mw: rec.wind_mw,
         net_load_mw: net,
         price_eur_mwh: rec.price_eur_mwh,
+        shadow_price_eur_mwh: null,
         greedy: null,
         ortools: null,
       };
@@ -183,6 +197,24 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
     () =>
       hourlySeries
         .filter((p) => p.price_eur_mwh === null)
+        .map((p) => p.index),
+    [hourlySeries]
+  );
+
+  const hasShadowPrices = useMemo(
+    () => hourlySeries.some((p) => p.shadow_price_eur_mwh !== null),
+    [hourlySeries]
+  );
+
+  const divergentShadowIndices = useMemo(
+    () =>
+      hourlySeries
+        .filter(
+          (p) =>
+            p.shadow_price_eur_mwh !== null &&
+            p.price_eur_mwh !== null &&
+            Math.abs(p.shadow_price_eur_mwh - p.price_eur_mwh) > 0.01
+        )
         .map((p) => p.index),
     [hourlySeries]
   );
@@ -240,22 +272,27 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
   const BOT_H = 122;
 
   const maxPowerMw = useMemo(() => {
-    const loads = hourlySeries
-      .map((p) => p.load_mw ?? 0)
+    const powerVals = hourlySeries
+      .flatMap((p) => [p.load_mw ?? 0, p.solar_mw ?? 0, p.wind_mw ?? 0])
       .filter((v) => Number.isFinite(v));
-    const maxVal = Math.max(70000, ...loads);
+    const maxVal = Math.max(1000, ...powerVals);
+    if (maxVal <= 5000) return Math.ceil(maxVal / 500) * 500;
+    if (maxVal <= 15000) return Math.ceil(maxVal / 2000) * 2000;
     return Math.ceil(maxVal / 10000) * 10000;
   }, [hourlySeries]);
 
   const priceDomain = useMemo(() => {
     const prices = hourlySeries
-      .map((p) => p.price_eur_mwh)
+      .flatMap((p) => [
+        p.price_eur_mwh,
+        showShadowPrice ? p.shadow_price_eur_mwh : null,
+      ])
       .filter((v): v is number => v !== null && Number.isFinite(v));
     if (prices.length === 0) return { min: -20, max: 60 };
     const minP = Math.min(0, Math.floor(Math.min(...prices) / 10) * 10);
     const maxP = Math.max(40, Math.ceil(Math.max(...prices) / 10) * 10);
     return { min: minP, max: maxP };
-  }, [hourlySeries]);
+  }, [hourlySeries, showShadowPrice]);
 
   const xForIndex = (i: number) =>
     PAD_L + (maxIndex > 0 ? (i / maxIndex) * PLOT_W : 0);
@@ -318,6 +355,16 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hourlySeries, priceDomain]
   );
+  const shadowPricePath = useMemo(
+    () =>
+      buildSegmentedPath(
+        hourlySeries.map((p) => p.shadow_price_eur_mwh),
+        xForIndex,
+        yForPrice
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hourlySeries, priceDomain]
+  );
 
   const slotWidth = maxIndex > 0 ? PLOT_W / maxIndex : 4;
 
@@ -356,11 +403,54 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
       ? Math.min(100, (100 * greedySoc) / batteryCap)
       : 0;
 
+  const printVerdict = isBlocked
+    ? "BLOCKED"
+    : instance.audit.status === "WARN"
+      ? "WARN"
+      : "PASS";
+
   return (
     <div className="space-y-8">
+      {/* Formal A4 Print-Only Audit Header */}
+      <div className="hidden print:block border-b-2 border-ink pb-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-graphite">
+              OPTIGUARD PRE-SOLVE &amp; DISPATCH AUDIT REPORT
+            </div>
+            <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
+              OPSD {instance.region ?? "DE_LU"} ({datasetKey})
+            </h2>
+            <p className="mt-1 font-mono text-[11px] text-graphite">
+              {instance.metadata.start_timestamp.slice(0, 10)} to{" "}
+              {instance.metadata.end_timestamp.slice(0, 10)} ·{" "}
+              {hourlySeries.length}h dispatch · OPSD{" "}
+              {instance.metadata.dataset_version} (CC BY 4.0) · Snapshot{" "}
+              {report.generated_at}
+            </p>
+          </div>
+          <div
+            className={`border-2 px-4 py-2 text-center font-mono ${
+              printVerdict === "BLOCKED"
+                ? "border-vermilion text-vermilion"
+                : printVerdict === "WARN"
+                  ? "border-ochre text-ochre"
+                  : "border-forest text-forest"
+            }`}
+          >
+            <div className="text-[9px] uppercase tracking-[0.14em]">
+              GATE VERDICT
+            </div>
+            <div className="text-lg font-semibold tracking-[0.1em]">
+              {printVerdict}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Editorial Header + Underlined Dataset Switcher */}
       <header className="space-y-6 border-b border-ink/20 pb-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between print:hidden">
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
               OPSD {instance.region ?? "DE_LU"} · 168H ECONOMIC DISPATCH
@@ -370,44 +460,53 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             </h1>
           </div>
 
-          <div
-            className="flex flex-wrap items-center gap-6"
-            role="group"
-            aria-label="OPSD dataset"
-          >
-            {DATASET_OPTIONS.map((opt) => {
-              const active = opt.key === datasetKey;
-              const status = report.instances[opt.key].audit.status;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => handleDatasetSwitch(opt.key)}
-                  aria-pressed={active}
-                  className={`relative inline-flex items-baseline gap-2 pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
-                    active
-                      ? "font-semibold text-ink"
-                      : "font-normal text-graphite hover:text-ink"
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  <span className="text-[10px] text-graphite">{opt.tag}</span>
-                  {status === "FAIL" && (
-                    <span className="text-[10px] font-semibold text-vermilion">
-                      FAIL
-                    </span>
-                  )}
-                  {active && (
-                    <span
-                      className={`absolute inset-x-0 bottom-0 h-[2px] ${
-                        status === "FAIL" ? "bg-vermilion" : "bg-cobalt"
-                      }`}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div
+              className="flex flex-wrap items-center gap-6"
+              role="group"
+              aria-label="OPSD dataset"
+            >
+              {DATASET_OPTIONS.map((opt) => {
+                const active = opt.key === datasetKey;
+                const status = report.instances[opt.key].audit.status;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => handleDatasetSwitch(opt.key)}
+                    aria-pressed={active}
+                    className={`relative inline-flex items-baseline gap-2 pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                      active
+                        ? "font-semibold text-ink"
+                        : "font-normal text-graphite hover:text-ink"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span className="text-[10px] text-graphite">{opt.tag}</span>
+                    {status === "FAIL" && (
+                      <span className="text-[10px] font-semibold text-vermilion">
+                        FAIL
+                      </span>
+                    )}
+                    {active && (
+                      <span
+                        className={`absolute inset-x-0 bottom-0 h-[2px] ${
+                          status === "FAIL" ? "bg-vermilion" : "bg-cobalt"
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="atlas-btn px-3 py-1.5 font-mono text-[11px] font-medium text-ink"
+            >
+              Print / Export Audit PDF
+            </button>
           </div>
         </div>
 
@@ -641,6 +740,24 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 <span className="h-0.5 w-3.5 bg-ochre" aria-hidden="true" />
                 Solar
               </button>
+              {hasShadowPrices && (
+                <button
+                  type="button"
+                  onClick={() => setShowShadowPrice((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 ${
+                    showShadowPrice
+                      ? "font-medium text-cobalt"
+                      : "text-graphite line-through"
+                  }`}
+                  aria-pressed={showShadowPrice}
+                >
+                  <span
+                    className="h-0.5 w-3.5 border-t-2 border-dashed border-cobalt"
+                    aria-hidden="true"
+                  />
+                  LP Shadow Price
+                </button>
+              )}
             </div>
             <div className="font-mono text-[11px] tabular-nums text-graphite">
               {instance.metadata.start_timestamp.slice(0, 10)} to{" "}
@@ -654,7 +771,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
               ref={svgRef}
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
               role="img"
-              aria-label={`168-hour load, renewable generation, and day-ahead electricity price for ${datasetKey}`}
+              aria-label={`168-hour load, renewable generation, day-ahead price, and LP shadow price for ${datasetKey}`}
               className="h-auto w-full cursor-crosshair select-none touch-none"
               onPointerDown={(e) => {
                 draggingRef.current = true;
@@ -730,7 +847,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                       textAnchor="end"
                       className="fill-graphite font-mono text-[10px]"
                     >
-                      {val / 1000}k
+                      {formatPowerTick(val)}
                     </text>
                   </g>
                 );
@@ -791,13 +908,13 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 strokeWidth={1}
               />
 
-              {/* Lower Day-Ahead Price Band */}
+              {/* Lower Day-Ahead Price & LP Shadow Price Band */}
               <text
                 x={PAD_L}
                 y={BOT_Y0 - 8}
                 className="fill-graphite font-mono text-[10px] font-medium uppercase tracking-[0.06em]"
               >
-                Day-Ahead Price (EUR/MWh)
+                Day-Ahead Price{showShadowPrice && hasShadowPrices ? " & LP Shadow Price" : ""} (EUR/MWh)
               </text>
 
               {priceDomain.min < 0 && (
@@ -810,6 +927,19 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                   opacity={0.08}
                 />
               )}
+
+              {showShadowPrice &&
+                divergentShadowIndices.map((idx) => (
+                  <rect
+                    key={`div-${idx}`}
+                    x={xForIndex(idx) - slotWidth / 2}
+                    y={BOT_Y0}
+                    width={Math.max(3, slotWidth)}
+                    height={BOT_H}
+                    fill="#1D4ED8"
+                    opacity={0.08}
+                  />
+                ))}
 
               {negativePriceIndices.map((idx) => (
                 <rect
@@ -885,6 +1015,16 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 />
               )}
 
+              {showShadowPrice && shadowPricePath && (
+                <path
+                  d={shadowPricePath}
+                  fill="none"
+                  stroke="#1D4ED8"
+                  strokeWidth={1.75}
+                  strokeDasharray="5 2.5"
+                />
+              )}
+
               <rect
                 x={PAD_L}
                 y={BOT_Y0}
@@ -922,6 +1062,16 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                       cx={xForIndex(safeHourIndex)}
                       cy={yForPrice(currentHour.price_eur_mwh)}
                       r={4}
+                      fill="#151412"
+                      stroke="#FFFFFF"
+                      strokeWidth={1.5}
+                    />
+                  )}
+                  {showShadowPrice && currentHour.shadow_price_eur_mwh !== null && (
+                    <circle
+                      cx={xForIndex(safeHourIndex)}
+                      cy={yForPrice(currentHour.shadow_price_eur_mwh)}
+                      r={4}
                       fill="#1D4ED8"
                       stroke="#FFFFFF"
                       strokeWidth={1.5}
@@ -933,7 +1083,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           </div>
 
           {/* Accessible Native Range Scrubber */}
-          <div className="border-b border-ink/15 py-3.5">
+          <div className="border-b border-ink/15 py-3.5 print:hidden">
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="opsd-hour-scrubber"
@@ -945,7 +1095,16 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                   : "N/A"}
                 )
               </label>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {divergentShadowIndices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setHourIndex(divergentShadowIndices[0])}
+                    className="atlas-btn px-2.5 py-0.5 font-mono text-[11px] font-medium text-cobalt"
+                  >
+                    Jump to €0.00 LP Shadow (H{divergentShadowIndices[0] + 1})
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setHourIndex((h) => Math.max(0, h - 1))}
@@ -990,7 +1149,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
         </section>
 
         {/* Right 4 cols: Hourly Telemetry + Battery SoC Gauge */}
-        <aside className="flex flex-col gap-6 lg:col-span-4 lg:border-l lg:border-ink/15 lg:pl-6">
+        <aside className="flex flex-col gap-6 lg:col-span-4 lg:border-l lg:border-ink/15 lg:pl-6 print:border-l-0 print:pl-0">
           {/* Hourly Grid Telemetry */}
           <section
             aria-label="Hourly grid telemetry"
@@ -1048,6 +1207,38 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                     </dd>
                   )}
                 </div>
+                <div className="flex justify-between">
+                  <dt className="text-graphite">LP Shadow Price</dt>
+                  {currentHour.shadow_price_eur_mwh === null ? (
+                    <dd className="text-graphite">N/A (Halted)</dd>
+                  ) : (
+                    <dd className="font-semibold text-cobalt">
+                      {formatPriceEur(currentHour.shadow_price_eur_mwh)} / MWh
+                    </dd>
+                  )}
+                </div>
+                {currentHour.shadow_price_eur_mwh !== null &&
+                  currentHour.price_eur_mwh !== null && (
+                    <div className="flex justify-between text-[11px]">
+                      <dt className="text-graphite">Dual Spread</dt>
+                      {Math.abs(
+                        currentHour.shadow_price_eur_mwh -
+                          currentHour.price_eur_mwh
+                      ) > 0.01 ? (
+                        <dd className="font-medium text-cobalt">
+                          {formatSigned(
+                            currentHour.shadow_price_eur_mwh -
+                              currentHour.price_eur_mwh,
+                            2,
+                            " EUR/MWh"
+                          )}{" "}
+                          (surplus)
+                        </dd>
+                      ) : (
+                        <dd className="text-graphite">Tracks market price</dd>
+                      )}
+                    </div>
+                  )}
               </dl>
             ) : (
               <p className="text-xs text-graphite">No hourly telemetry loaded.</p>
@@ -1188,6 +1379,35 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           </section>
         </aside>
       </div>
+
+      {/* Print-Only Pre-Solve Audit Summary */}
+      <section className="hidden print:block border-t border-ink pt-4 font-mono text-[11px]">
+        <div className="font-semibold uppercase tracking-[0.12em] text-ink">
+          Pre-Solve Data Gate Summary
+        </div>
+        <div className="mt-2 grid grid-cols-4 gap-4 tabular-nums">
+          <div>
+            <span className="text-graphite">Status: </span>
+            <strong className="text-ink">{instance.audit.status}</strong>
+          </div>
+          <div>
+            <span className="text-graphite">Errors / Warnings: </span>
+            <strong className="text-ink">
+              {instance.audit.error_count} / {instance.audit.warning_count}
+            </strong>
+          </div>
+          <div>
+            <span className="text-graphite">Missing Cells: </span>
+            <strong className="text-ink">
+              {String(instance.audit.summary.missing_cells ?? 0)}
+            </strong>
+          </div>
+          <div>
+            <span className="text-graphite">Divergent LP Dual Hours: </span>
+            <strong className="text-ink">{divergentShadowIndices.length}</strong>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

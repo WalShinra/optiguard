@@ -13,17 +13,14 @@ import {
   formatStopCount,
 } from "@/lib/metrics";
 import { StatusBadge } from "./StatusBadge";
+import { AnytimeConvergenceChart } from "./AnytimeConvergenceChart";
 
 type CvrpSolverKey = "greedy" | "local_search" | "ortools" | "bks";
 type OverlayKey = "none" | "greedy" | "bks";
 
-const INSTANCE_KEYS: CvrpInstanceKey[] = [
-  "A-n32-k5",
-  "A-n45-k6",
-  "A-n60-k9",
-  "X-n101-k25",
-  "X-n115-k10",
-];
+const SET_A_KEYS: CvrpInstanceKey[] = ["A-n32-k5", "A-n45-k6", "A-n60-k9"];
+const SET_X_KEYS: CvrpInstanceKey[] = ["X-n101-k25", "X-n115-k10"];
+const INSTANCE_KEYS: CvrpInstanceKey[] = [...SET_A_KEYS, ...SET_X_KEYS];
 
 const SOLVER_OPTIONS: { key: CvrpSolverKey; label: string }[] = [
   { key: "greedy", label: "Greedy" },
@@ -53,6 +50,12 @@ interface LabelPlacement {
   x: number;
   y: number;
   textAnchor: "start" | "middle" | "end";
+}
+
+interface PinnedNodeLabel {
+  nodeId: number;
+  x: number;
+  y: number;
 }
 
 function polylineLength(points: { x: number; y: number }[]): number {
@@ -87,6 +90,96 @@ function pointToRectDistance(
   const dx = Math.max(x0 - px, 0, px - x1);
   const dy = Math.max(y0 - py, 0, py - y1);
   return Math.hypot(dx, dy);
+}
+
+function pointToSegmentDistance(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  const projX = ax + t * abx;
+  const projY = ay + t * aby;
+  return Math.hypot(px - projX, py - projY);
+}
+
+const RADIAL_ANGLES = [
+  -Math.PI / 4,
+  (-3 * Math.PI) / 4,
+  Math.PI / 4,
+  (3 * Math.PI) / 4,
+  -Math.PI / 2,
+  Math.PI / 2,
+  Math.PI,
+  0,
+];
+
+function computeRadialNodeLabel(
+  pt: { x: number; y: number },
+  radius: number,
+  incidentSegments: { a: { x: number; y: number }; b: { x: number; y: number } }[],
+  otherPoints: { x: number; y: number }[],
+  placedLabels: { x: number; y: number }[],
+  plotMinX: number,
+  plotMaxX: number,
+  plotMinY: number,
+  plotMaxY: number
+): { x: number; y: number } {
+  const offset = radius + 12;
+  let best = { x: pt.x + offset, y: pt.y - offset };
+  let bestScore = -Infinity;
+
+  for (const angle of RADIAL_ANGLES) {
+    const cx = pt.x + Math.cos(angle) * offset;
+    const cy = pt.y + Math.sin(angle) * offset;
+    const insidePlot =
+      cx >= plotMinX && cx <= plotMaxX && cy >= plotMinY && cy <= plotMaxY;
+
+    let minSegDist = Infinity;
+    for (const seg of incidentSegments) {
+      const d = pointToSegmentDistance(
+        cx,
+        cy,
+        seg.a.x,
+        seg.a.y,
+        seg.b.x,
+        seg.b.y
+      );
+      if (d < minSegDist) minSegDist = d;
+    }
+
+    let minNodeDist = Infinity;
+    for (const other of otherPoints) {
+      const d = Math.hypot(cx - other.x, cy - other.y);
+      if (d < minNodeDist) minNodeDist = d;
+    }
+
+    let minLabelDist = Infinity;
+    for (const lbl of placedLabels) {
+      const d = Math.hypot(cx - lbl.x, cy - lbl.y);
+      if (d < minLabelDist) minLabelDist = d;
+    }
+
+    const score =
+      (insidePlot ? 1000 : 0) +
+      Math.min(minSegDist, 24) * 4 +
+      Math.min(minNodeDist, 24) * 2 +
+      Math.min(minLabelDist, 24) * 2.5;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x: cx, y: cy };
+    }
+  }
+
+  return best;
 }
 
 function computeDepotLabelPlacement(
@@ -356,9 +449,68 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
   const activeRouteDetail =
     activeRouteIdx !== null ? activeSolution.routes[activeRouteIdx] ?? null : null;
 
+  const pinnedNodeLabels: PinnedNodeLabel[] = useMemo(() => {
+    if (!activeRouteDetail) return [];
+    const allPts = instance.nodes.map((n) => project(n.x, n.y));
+    const placed: { x: number; y: number }[] = [];
+    if (depotPoint) placed.push(depotPoint);
+    if (depotLabelPlacement) {
+      placed.push({ x: depotLabelPlacement.x, y: depotLabelPlacement.y });
+    }
+
+    const result: PinnedNodeLabel[] = [];
+    const ids = activeRouteDetail.node_ids;
+    for (let i = 0; i < ids.length; i += 1) {
+      const nodeId = ids[i];
+      if (nodeId === instance.depot_id) continue;
+      const node = nodeMap.get(nodeId);
+      if (!node) continue;
+      const pt = project(node.x, node.y);
+      const radius = Math.min(7.5, 3.3 + node.demand / 14);
+      const incidentSegments: {
+        a: { x: number; y: number };
+        b: { x: number; y: number };
+      }[] = [];
+      if (i > 0) {
+        const prevNode = nodeMap.get(ids[i - 1]);
+        if (prevNode) incidentSegments.push({ a: project(prevNode.x, prevNode.y), b: pt });
+      }
+      if (i < ids.length - 1) {
+        const nextNode = nodeMap.get(ids[i + 1]);
+        if (nextNode) incidentSegments.push({ a: pt, b: project(nextNode.x, nextNode.y) });
+      }
+
+      const otherPts = allPts.filter(
+        (p) => Math.hypot(p.x - pt.x, p.y - pt.y) > 0.5
+      );
+      const pos = computeRadialNodeLabel(
+        pt,
+        radius,
+        incidentSegments,
+        otherPts,
+        placed,
+        PAD + 14,
+        SVG_W - PAD - 14,
+        PAD + 12,
+        SVG_H - PAD - 12
+      );
+      placed.push(pos);
+      result.push({ nodeId, x: pos.x, y: pos.y });
+    }
+    return result;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRouteDetail, instance, bounds, depotLabelPlacement]);
+
   const telemetryStatus = !activeSolution.withinFleetLimit
     ? "WARN"
     : instance.audit.status;
+
+  const printVerdict =
+    instance.audit.status === "FAIL"
+      ? "BLOCKED"
+      : telemetryStatus === "WARN"
+        ? "WARN"
+        : "PASS";
 
   function handleInstanceChange(next: CvrpInstanceKey) {
     setInstanceKey(next);
@@ -386,10 +538,47 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
 
   return (
     <div className="space-y-8">
+      {/* Formal A4 Print-Only Audit Header */}
+      <div className="hidden print:block border-b-2 border-ink pb-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-graphite">
+              OPTIGUARD PRE-SOLVE &amp; ROUTING AUDIT REPORT
+            </div>
+            <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
+              CVRPLIB {instance.name} ({activeSolution.label})
+            </h2>
+            <p className="mt-1 font-mono text-[11px] text-graphite">
+              {instance.name.startsWith("X-")
+                ? "Uchoa et al. (2017) Set X"
+                : "Augerat et al. (1995) Set A"}{" "}
+              · {instance.dimension - 1} customers · Capacity {instance.capacity} ·
+              Snapshot {report.generated_at}
+            </p>
+          </div>
+          <div
+            className={`border-2 px-4 py-2 text-center font-mono ${
+              printVerdict === "BLOCKED"
+                ? "border-vermilion text-vermilion"
+                : printVerdict === "WARN"
+                  ? "border-ochre text-ochre"
+                  : "border-forest text-forest"
+            }`}
+          >
+            <div className="text-[9px] uppercase tracking-[0.14em]">
+              GATE VERDICT
+            </div>
+            <div className="text-lg font-semibold tracking-[0.1em]">
+              {printVerdict}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Editorial Header + Open Metric Band */}
       <header className="space-y-6 border-b border-ink/20 pb-8">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 print:hidden">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
               CVRPLIB {instance.name.startsWith("X-") ? "UCHOA SET X" : "AUGERAT SET A"} · {instance.name}
             </div>
@@ -398,7 +587,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-graphite">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 font-mono text-xs tabular-nums text-graphite print:hidden">
             <span>{instance.dimension - 1} customers</span>
             <span aria-hidden="true" className="text-ink/25">
               ·
@@ -412,6 +601,13 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
               ·
             </span>
             <StatusBadge status={telemetryStatus} />
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="atlas-btn ml-1 px-3 py-1.5 font-mono text-[11px] font-medium text-ink"
+            >
+              Print / Export Audit PDF
+            </button>
           </div>
         </div>
 
@@ -700,18 +896,6 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         stroke={color}
                         strokeWidth={showNodeLabel ? 2.2 : 1.75}
                       />
-                      {showNodeLabel && (
-                        <text
-                          x={pt.x + radius + 4}
-                          y={pt.y + 3}
-                          stroke="#FFFFFF"
-                          strokeWidth={3.5}
-                          paintOrder="stroke"
-                          className="fill-ink font-mono text-[10px] font-semibold"
-                        >
-                          {node.node_id}
-                        </text>
-                      )}
                       <title>
                         Node #{node.node_id} | Demand: {node.demand} | Coords: (
                         {node.x}, {node.y})
@@ -743,13 +927,39 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                     x={depotLabelPlacement.x}
                     y={depotLabelPlacement.y}
                     textAnchor={depotLabelPlacement.textAnchor}
-                    stroke="#FFFFFF"
-                    strokeWidth={4}
+                    stroke="#F6F3EC"
+                    strokeWidth={5}
+                    strokeLinejoin="round"
                     paintOrder="stroke"
                     className="fill-ink font-mono text-[11px] font-semibold tracking-[0.04em]"
                   >
                     DEPOT {instance.depot_id}
                   </text>
+                </g>
+              )}
+
+              {/* Top Layer: Collision-free radial pinned node labels with #F6F3EC halo */}
+              {pinnedNodeLabels.length > 0 && (
+                <g
+                  aria-label="Focused route node labels"
+                  className="pointer-events-none"
+                >
+                  {pinnedNodeLabels.map((lbl) => (
+                    <text
+                      key={`pinned-lbl-${lbl.nodeId}`}
+                      x={lbl.x}
+                      y={lbl.y}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      stroke="#F6F3EC"
+                      strokeWidth={5.5}
+                      strokeLinejoin="round"
+                      paintOrder="stroke"
+                      className="fill-ink font-mono text-[10px] font-semibold"
+                    >
+                      {lbl.nodeId}
+                    </text>
+                  ))}
                 </g>
               )}
             </svg>
@@ -816,7 +1026,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                 </div>
               </div>
             ) : (
-              <p className="text-graphite">
+              <p className="text-graphite print:hidden">
                 Click any colored route on the map or a truck row on the right
                 to inspect its ordered stop sequence.
               </p>
@@ -825,35 +1035,68 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
         </section>
 
         {/* Right 4 cols: Editorial Controls + Truck Load Distribution */}
-        <aside className="flex flex-col gap-6 lg:col-span-4 lg:border-l lg:border-ink/15 lg:pl-6">
+        <aside className="flex flex-col gap-6 lg:col-span-4 lg:border-l lg:border-ink/15 lg:pl-6 print:border-l-0 print:pl-0">
           <section
             aria-label="Solver controls"
-            className="space-y-5 border-b border-ink/15 pb-6"
+            className="space-y-5 border-b border-ink/15 pb-6 print:hidden"
           >
-            <div className="space-y-2">
+            <div className="space-y-3">
               <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
                 Instance
               </div>
-              <div
-                className="grid grid-cols-3 gap-1.5"
-                role="group"
-                aria-label="CVRP instance"
-              >
-                {INSTANCE_KEYS.map((key) => {
-                  const active = key === instanceKey;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => handleInstanceChange(key)}
-                      className="atlas-btn px-2 py-2 font-mono text-xs font-medium"
-                      data-active={active ? "true" : "false"}
-                      aria-pressed={active}
-                    >
-                      {key}
-                    </button>
-                  );
-                })}
+
+              <div className="space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-graphite">
+                  Augerat Set A (Fixed Fleet)
+                </div>
+                <div
+                  className="grid grid-cols-3 gap-1.5"
+                  role="group"
+                  aria-label="CVRPLIB Augerat Set A instances"
+                >
+                  {SET_A_KEYS.map((key) => {
+                    const active = key === instanceKey;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => handleInstanceChange(key)}
+                        className="atlas-btn px-2 py-2 font-mono text-xs font-medium"
+                        data-active={active ? "true" : "false"}
+                        aria-pressed={active}
+                      >
+                        {key}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-graphite">
+                  Uchoa Set X (Large Scale)
+                </div>
+                <div
+                  className="grid grid-cols-2 gap-1.5"
+                  role="group"
+                  aria-label="CVRPLIB Uchoa Set X instances"
+                >
+                  {SET_X_KEYS.map((key) => {
+                    const active = key === instanceKey;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => handleInstanceChange(key)}
+                        className="atlas-btn px-2 py-2 font-mono text-xs font-medium"
+                        data-active={active ? "true" : "false"}
+                        aria-pressed={active}
+                      >
+                        {key}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -952,7 +1195,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
               </span>
             </div>
 
-            <div className="divide-y divide-ink/15 border-b border-ink/15">
+            <div className="max-h-[480px] divide-y divide-ink/15 overflow-y-auto border-b border-ink/15 pr-1 print:max-h-none print:overflow-visible">
               {activeSolution.routes.map((route, idx) => {
                 const pct = Math.min(100, (100 * route.load) / instance.capacity);
                 const color = ROUTE_COLORS[idx % ROUTE_COLORS.length];
@@ -1010,6 +1253,40 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
           </section>
         </aside>
       </div>
+
+      {/* Tufte-style Anytime Convergence Profile */}
+      {instance.convergence_profile && (
+        <AnytimeConvergenceChart profile={instance.convergence_profile} />
+      )}
+
+      {/* Print-Only Pre-Solve Audit Summary */}
+      <section className="hidden print:block border-t border-ink pt-4 font-mono text-[11px]">
+        <div className="font-semibold uppercase tracking-[0.12em] text-ink">
+          Pre-Solve Data Gate Summary
+        </div>
+        <div className="mt-2 grid grid-cols-4 gap-4 tabular-nums">
+          <div>
+            <span className="text-graphite">Status: </span>
+            <strong className="text-ink">{instance.audit.status}</strong>
+          </div>
+          <div>
+            <span className="text-graphite">Errors / Warnings: </span>
+            <strong className="text-ink">
+              {instance.audit.error_count} / {instance.audit.warning_count}
+            </strong>
+          </div>
+          <div>
+            <span className="text-graphite">Total Demand: </span>
+            <strong className="text-ink">
+              {formatNumber(Number(instance.audit.summary.total_demand ?? 0))}
+            </strong>
+          </div>
+          <div>
+            <span className="text-graphite">Source: </span>
+            <strong className="text-ink">CVRPLIB (PUC-Rio)</strong>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
