@@ -83,9 +83,34 @@ def test_cli_benchmark_writes_expected_reports(tmp_path: Path, capsys) -> None:
     opsd_report = json.loads((tmp_path / "opsd_report.json").read_text(encoding="utf-8"))
     cvrp_report = json.loads((tmp_path / "cvrp_report.json").read_text(encoding="utf-8"))
 
-    assert len(benchmarks["opsd"]["summary"]) == 3
-    assert len(benchmarks["cvrp"]["summary"]) == 3
+    assert len(benchmarks["opsd"]["summary"]) == 4
+    assert len(benchmarks["cvrp"]["summary"]) == 5
     assert "de_lu_summer_2020" in opsd_report["instances"]
-    assert "A-n32-k5" in cvrp_report["instances"]
+    assert "dk_1_summer_2020" in opsd_report["instances"]
+    assert opsd_report["cross_country_drift"]["baseline_name"] == "de_lu_summer_2020"
+    assert opsd_report["cross_country_drift"]["target_name"] == "dk_1_summer_2020"
+    assert benchmarks["opsd"]["cross_country_drift"]["status"] == "HIGH_DRIFT"
+
+    for opsd_key in ("de_lu_summer_2020", "de_lu_winter_2020", "dk_1_summer_2020"):
+        schedule = opsd_report["instances"][opsd_key]["solvers"]["ortools"]["schedule"]
+        assert len(schedule) == 168
+        assert all(step["shadow_price_eur_mwh"] is not None for step in schedule)
+
+    expected_cvrp = ["A-n32-k5", "A-n45-k6", "A-n60-k9", "X-n101-k25", "X-n115-k10"]
+    expected_metas = {"GUIDED_LOCAL_SEARCH", "SIMULATED_ANNEALING", "TABU_SEARCH"}
+    assert set(benchmarks["cvrp"]["convergence_profiles"].keys()) == set(expected_cvrp)
+    for name in expected_cvrp:
+        assert name in cvrp_report["instances"]
+        assert len(cvrp_report["instances"][name]["solvers"]["ortools"]["routes"]) > 0
+        profile = benchmarks["cvrp"]["convergence_profiles"][name]
+        assert set(profile["metaheuristics"].keys()) == expected_metas
+        assert profile["best_metaheuristic"] in expected_metas
+        best_cost = min(
+            mp["final_cost"]
+            for mp in profile["metaheuristics"].values()
+            if mp["feasible"] and mp["final_cost"] is not None
+        )
+        assert cvrp_report["instances"][name]["solvers"]["ortools"]["objective_value"] == best_cost
     assert len(cvrp_report["instances"]["A-n32-k5"]["nodes"]) == 32
-    assert len(cvrp_report["instances"]["A-n32-k5"]["solvers"]["ortools"]["routes"]) > 0
+    assert len(cvrp_report["instances"]["X-n101-k25"]["nodes"]) == 101
+    assert len(cvrp_report["instances"]["X-n115-k10"]["nodes"]) == 115

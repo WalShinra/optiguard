@@ -17,7 +17,13 @@ import { StatusBadge } from "./StatusBadge";
 type CvrpSolverKey = "greedy" | "local_search" | "ortools" | "bks";
 type OverlayKey = "none" | "greedy" | "bks";
 
-const INSTANCE_KEYS: CvrpInstanceKey[] = ["A-n32-k5", "A-n45-k6", "A-n60-k9"];
+const INSTANCE_KEYS: CvrpInstanceKey[] = [
+  "A-n32-k5",
+  "A-n45-k6",
+  "A-n60-k9",
+  "X-n101-k25",
+  "X-n115-k10",
+];
 
 const SOLVER_OPTIONS: { key: CvrpSolverKey; label: string }[] = [
   { key: "greedy", label: "Greedy" },
@@ -385,7 +391,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-              CVRPLIB AUGERAT SET A · {instance.name}
+              CVRPLIB {instance.name.startsWith("X-") ? "UCHOA SET X" : "AUGERAT SET A"} · {instance.name}
             </div>
             <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
               Logistics CVRP

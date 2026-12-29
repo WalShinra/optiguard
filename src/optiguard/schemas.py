@@ -127,6 +127,7 @@ class EnergyHourSchedule(BaseModel):
     battery_soc_mwh: float
     curtailment_mw: float
     price_eur_mwh: float
+    shadow_price_eur_mwh: float | None = None
     hourly_cost_eur: float
 
 
@@ -137,6 +138,41 @@ class CvrpRouteDetail(BaseModel):
     node_ids: list[int]
     load: int
     distance: int
+
+
+class ConvergencePoint(BaseModel):
+    """Single anytime improvement checkpoint (elapsed_ms, cost)."""
+
+    elapsed_ms: float
+    cost: float
+
+
+class MetaheuristicProfile(BaseModel):
+    """Anytime convergence profile and final quality for one OR-Tools metaheuristic."""
+
+    metaheuristic: Literal[
+        "GUIDED_LOCAL_SEARCH",
+        "SIMULATED_ANNEALING",
+        "TABU_SEARCH",
+    ]
+    status: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "BLOCKED", "ERROR"]
+    feasible: bool
+    final_cost: float | None = None
+    gap_to_bks_pct: float | None = None
+    runtime_ms: float
+    vehicles_used: int | None = None
+    within_fleet_limit: bool | None = None
+    trajectory: list[ConvergencePoint] = Field(default_factory=list)
+
+
+class CvrpConvergenceProfile(BaseModel):
+    """Comparison of anytime convergence trajectories across 3 OR-Tools metaheuristics."""
+
+    instance_name: str
+    bks_cost: float | None = None
+    time_limit_ms: int
+    best_metaheuristic: str | None = None
+    metaheuristics: dict[str, MetaheuristicProfile] = Field(default_factory=dict)
 
 
 class SolveResult(BaseModel):
@@ -157,6 +193,7 @@ class SolveResult(BaseModel):
     schedule: list[EnergyHourSchedule] = Field(default_factory=list)
     metrics: dict[str, Any] = Field(default_factory=dict)
     audit_status: Literal["PASS", "WARN", "FAIL"] | None = None
+    convergence_profile: CvrpConvergenceProfile | None = None
 
 
 class DataDriftMetrics(BaseModel):

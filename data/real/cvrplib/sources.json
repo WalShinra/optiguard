@@ -1,10 +1,14 @@
 {
   "source": "CVRPLIB (Capacitated Vehicle Routing Problem Library, PUC-Rio)",
   "catalog_url": "https://galgos.inf.puc-rio.br/cvrplib/en/cvrp/instances",
-  "set": "Augerat et al. (1995) Set A",
-  "fetched_at": "2026-12-29T11:51:42+00:00",
+  "sets": [
+    "Augerat et al. (1995) Set A",
+    "Uchoa et al. (2017) Set X"
+  ],
+  "fetched_at": "2026-12-29T14:28:01+00:00",
   "instances": {
     "A-n32-k5": {
+      "set": "Augerat et al. (1995) Set A",
       "vrp_file": "A-n32-k5.vrp",
       "sol_file": "A-n32-k5.sol",
       "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/4",
@@ -13,6 +17,7 @@
       "sol_sha256": "a23da588e19d97533c94fb574ed42edfade007465d7448e4840885b0888404ca"
     },
     "A-n45-k6": {
+      "set": "Augerat et al. (1995) Set A",
       "vrp_file": "A-n45-k6.vrp",
       "sol_file": "A-n45-k6.sol",
       "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/16",
@@ -21,12 +26,31 @@
       "sol_sha256": "9096a70bad3a523db0cff59911eeae3e961d76fa9ccc4580bf939c1756a6c958"
     },
     "A-n60-k9": {
+      "set": "Augerat et al. (1995) Set A",
       "vrp_file": "A-n60-k9.vrp",
       "sol_file": "A-n60-k9.sol",
       "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/23",
       "sol_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/bks/23",
       "vrp_sha256": "57688ae10a174e1f27c1eb025f0268313d31d522c8d01548a22b3bada1194df3",
       "sol_sha256": "4211e1e8b7cad6ab4df3c87cb2c9a0c15714a083d9c7cc25e129967c5c7e2e14"
+    },
+    "X-n101-k25": {
+      "set": "Uchoa et al. (2017) Set X",
+      "vrp_file": "X-n101-k25.vrp",
+      "sol_file": "X-n101-k25.sol",
+      "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/158",
+      "sol_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/bks/158",
+      "vrp_sha256": "c11ef88e7364af11772ee79caf388935d25178c4c2950534814981dc54f2de53",
+      "sol_sha256": "fe64a62947aa1c8379bb5a119ccdb774bb963ec50d13e5e00bee878d067e4f1c"
+    },
+    "X-n115-k10": {
+      "set": "Uchoa et al. (2017) Set X",
+      "vrp_file": "X-n115-k10.vrp",
+      "sol_file": "X-n115-k10.sol",
+      "vrp_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/instance/161",
+      "sol_url": "https://galgos.inf.puc-rio.br/cvrplib/en/download/bks/161",
+      "vrp_sha256": "693829fc8bb5eab8c4850a80be84b6a02a7b945afb470876c59bf8dde051e846",
+      "sol_sha256": "936462819c5556ad6cab5b2fd99adf244300222dedf866a57a034d3b6295059a"
     }
   }
 }

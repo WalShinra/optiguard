@@ -13,7 +13,11 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "real"
 
 
 def test_opsd_clean_weeks_pass() -> None:
-    for name in ("de_lu_summer_2020.json", "de_lu_winter_2020.json"):
+    for name in (
+        "de_lu_summer_2020.json",
+        "de_lu_winter_2020.json",
+        "dk_1_summer_2020.json",
+    ):
         inst = load_opsd_instance(DATA_DIR / "opsd" / name)
         report = audit_opsd(inst)
         assert report.status == "PASS"
@@ -65,7 +69,13 @@ def test_opsd_detects_timestamp_gap_negative_load_and_capacity_exceeded() -> Non
 
 
 def test_cvrp_real_instances_pass() -> None:
-    for name in ("A-n32-k5.vrp", "A-n45-k6.vrp", "A-n60-k9.vrp"):
+    for name in (
+        "A-n32-k5.vrp",
+        "A-n45-k6.vrp",
+        "A-n60-k9.vrp",
+        "X-n101-k25.vrp",
+        "X-n115-k10.vrp",
+    ):
         inst = load_cvrp_instance(DATA_DIR / "cvrplib" / name)
         report = audit_cvrp(inst)
         assert report.status == "PASS"

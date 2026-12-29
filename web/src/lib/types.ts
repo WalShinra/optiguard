@@ -68,6 +68,7 @@ export interface DriftReport {
 
 export interface OpsdSummaryRow {
   instance: string;
+  region?: string;
   audit_status: AuditStatus;
   error_count: number;
   warning_count: number;
@@ -78,6 +79,36 @@ export interface OpsdSummaryRow {
   greedy_time_ms: number;
   ortools_time_ms: number;
   battery_cycles: number | null;
+}
+
+export type CvrpMetaheuristicName =
+  | "GUIDED_LOCAL_SEARCH"
+  | "SIMULATED_ANNEALING"
+  | "TABU_SEARCH";
+
+export interface ConvergencePoint {
+  elapsed_ms: number;
+  cost: number;
+}
+
+export interface MetaheuristicProfile {
+  metaheuristic: CvrpMetaheuristicName;
+  status: SolverStatus;
+  feasible: boolean;
+  final_cost: number | null;
+  gap_to_bks_pct: number | null;
+  runtime_ms: number;
+  vehicles_used: number | null;
+  within_fleet_limit: boolean | null;
+  trajectory: ConvergencePoint[];
+}
+
+export interface CvrpConvergenceProfile {
+  instance_name: string;
+  bks_cost: number | null;
+  time_limit_ms: number;
+  best_metaheuristic: CvrpMetaheuristicName | null;
+  metaheuristics: Record<CvrpMetaheuristicName, MetaheuristicProfile>;
 }
 
 export interface CvrpSummaryRow {
@@ -96,6 +127,7 @@ export interface CvrpSummaryRow {
   ortools_cost: number | null;
   ortools_gap_pct: number | null;
   ortools_time_ms: number;
+  best_metaheuristic?: CvrpMetaheuristicName | null;
 }
 
 export interface BenchmarksData {
@@ -103,9 +135,11 @@ export interface BenchmarksData {
   opsd: {
     summary: OpsdSummaryRow[];
     drift: DriftReport;
+    cross_country_drift?: DriftReport;
   };
   cvrp: {
     summary: CvrpSummaryRow[];
+    convergence_profiles?: Record<CvrpInstanceKey, CvrpConvergenceProfile>;
     drift: DriftReport;
   };
 }
@@ -130,6 +164,7 @@ export interface EnergyHourSchedule {
   battery_soc_mwh: number;
   curtailment_mw: number;
   price_eur_mwh: number;
+  shadow_price_eur_mwh?: number | null;
   hourly_cost_eur: number;
 }
 
@@ -192,6 +227,7 @@ export interface OpsdInstanceMetadata {
 }
 
 export interface OpsdInstanceReport {
+  region?: string;
   metadata: OpsdInstanceMetadata;
   system: EnergySystemConfig;
   audit: AuditReport;
@@ -209,7 +245,8 @@ export interface OpsdInstanceReport {
 export type OpsdInstanceKey =
   | "de_lu_summer_2020"
   | "de_lu_winter_2020"
-  | "de_lu_raw_issues";
+  | "de_lu_raw_issues"
+  | "dk_1_summer_2020";
 
 export interface OpsdReportData {
   generated_at: string;
@@ -217,6 +254,7 @@ export interface OpsdReportData {
   source: string;
   instances: Record<OpsdInstanceKey, OpsdInstanceReport>;
   drift: DriftReport;
+  cross_country_drift?: DriftReport;
 }
 
 export interface CvrpBksSolution {
@@ -240,9 +278,15 @@ export interface CvrpInstanceReport {
     local_search: SolveResult;
     ortools: SolveResult;
   };
+  convergence_profile?: CvrpConvergenceProfile;
 }
 
-export type CvrpInstanceKey = "A-n32-k5" | "A-n45-k6" | "A-n60-k9";
+export type CvrpInstanceKey =
+  | "A-n32-k5"
+  | "A-n45-k6"
+  | "A-n60-k9"
+  | "X-n101-k25"
+  | "X-n115-k10";
 
 export interface CvrpReportData {
   generated_at: string;

@@ -12,6 +12,8 @@ from optiguard.parsers import (
 from optiguard.schemas import (
     AuditFinding,
     AuditReport,
+    ConvergencePoint,
+    CvrpConvergenceProfile,
     CvrpInstance,
     CvrpNode,
     CvrpSolution,
@@ -19,13 +21,23 @@ from optiguard.schemas import (
     EnergyDispatchInstance,
     EnergyHourRecord,
     EnergySystemConfig,
+    MetaheuristicProfile,
     SolveResult,
 )
-from optiguard.solver import solve_cvrp, solve_instance, solve_opsd
+from optiguard.solver import (
+    CVRP_METAHEURISTICS,
+    solve_cvrp,
+    solve_cvrp_metaheuristics,
+    solve_instance,
+    solve_opsd,
+)
 
 __all__ = [
     "AuditFinding",
     "AuditReport",
+    "CVRP_METAHEURISTICS",
+    "ConvergencePoint",
+    "CvrpConvergenceProfile",
     "CvrpInstance",
     "CvrpNode",
     "CvrpSolution",
@@ -33,6 +45,7 @@ __all__ = [
     "EnergyDispatchInstance",
     "EnergyHourRecord",
     "EnergySystemConfig",
+    "MetaheuristicProfile",
     "SolveResult",
     "audit_cvrp",
     "audit_instance",
@@ -44,6 +57,7 @@ __all__ = [
     "parse_sol_file",
     "parse_vrp_file",
     "solve_cvrp",
+    "solve_cvrp_metaheuristics",
     "solve_instance",
     "solve_opsd",
 ]

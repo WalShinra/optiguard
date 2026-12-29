@@ -111,22 +111,33 @@ export default function OverviewPage() {
         <div className="flex flex-col justify-between lg:col-span-4 lg:border-r lg:border-ink/15 lg:pr-8">
           <div>
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-              OPSD SAVINGS (SUMMER + WINTER)
+              OPSD SAVINGS (VALID 168H WEEKS)
             </div>
             <div className="mt-3 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
               {formatEur(totalOpsdSavingsEur)}
             </div>
           </div>
           <p className="mt-6 text-xs leading-relaxed text-graphite tabular-nums">
-            OR-Tools LP vs greedy dispatch across two 168h weeks
+            OR-Tools GLOP LP vs greedy dispatch across{" "}
+            {opsdRows.filter((row) => row.savings_eur !== null).length} 168h weeks
             {summerRow?.savings_eur !== null &&
             summerRow?.savings_eur !== undefined &&
             winterRow?.savings_eur !== null &&
             winterRow?.savings_eur !== undefined ? (
               <>
                 {" "}
-                (Summer -{formatEur(Math.round(summerRow.savings_eur))} · Winter -
-                {formatEur(Math.round(winterRow.savings_eur))}).
+                (DE_LU Summer -{formatEur(Math.round(summerRow.savings_eur))} ·
+                DE_LU Winter -{formatEur(Math.round(winterRow.savings_eur))}
+                {(() => {
+                  const dk1Row = opsdRows.find(
+                    (row) => row.instance === "dk_1_summer_2020"
+                  );
+                  return dk1Row?.savings_eur !== null &&
+                    dk1Row?.savings_eur !== undefined
+                    ? ` · DK_1 Summer -${formatEur(Math.round(dk1Row.savings_eur))}`
+                    : "";
+                })()}
+                ).
               </>
             ) : (
               "."

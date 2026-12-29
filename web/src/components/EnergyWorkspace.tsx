@@ -14,8 +14,9 @@ import {
 import { StatusBadge } from "./StatusBadge";
 
 const DATASET_OPTIONS: { key: OpsdInstanceKey; label: string; tag: string }[] = [
-  { key: "de_lu_summer_2020", label: "Summer 2020", tag: "Jun 08-14" },
-  { key: "de_lu_winter_2020", label: "Winter 2020", tag: "Jan 13-19" },
+  { key: "de_lu_summer_2020", label: "DE_LU Summer", tag: "Jun 08-14" },
+  { key: "de_lu_winter_2020", label: "DE_LU Winter", tag: "Jan 13-19" },
+  { key: "dk_1_summer_2020", label: "DK_1 Summer", tag: "Jun 08-14" },
   { key: "de_lu_raw_issues", label: "Raw Issues", tag: "Mar 23-29" },
 ];
 
@@ -362,7 +363,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-              OPSD DE_LU · 168H ECONOMIC DISPATCH
+              OPSD {instance.region ?? "DE_LU"} · 168H ECONOMIC DISPATCH
             </div>
             <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
               Energy OPSD

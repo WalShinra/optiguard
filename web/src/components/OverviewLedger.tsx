@@ -194,7 +194,7 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
                     }
                   >
                     <td className="whitespace-nowrap py-4 pr-4 font-mono text-[11px] text-graphite">
-                      OPSD DE_LU
+                      OPSD {row.region ?? "DE_LU"}
                     </td>
                     <th
                       scope="row"
@@ -253,7 +253,9 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
                     className="transition-colors hover:bg-ink/[0.025]"
                   >
                     <td className="whitespace-nowrap py-4 pr-4 font-mono text-[11px] text-graphite">
-                      CVRPLIB Set A
+                      {row.instance.startsWith("X-")
+                        ? "CVRPLIB Set X"
+                        : "CVRPLIB Set A"}
                     </td>
                     <th
                       scope="row"

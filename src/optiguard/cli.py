@@ -12,7 +12,12 @@ from typing import Any
 from optiguard.drift import compare_instances
 from optiguard.gate import audit_cvrp, audit_instance, audit_opsd
 from optiguard.parsers import load_cvrp_instance, load_instance, load_opsd_instance
-from optiguard.solver import solve_cvrp, solve_instance, solve_opsd
+from optiguard.solver import (
+    solve_cvrp,
+    solve_cvrp_metaheuristics,
+    solve_instance,
+    solve_opsd,
+)
 
 
 def run_benchmarks(
@@ -27,9 +32,14 @@ def run_benchmarks(
 
     generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
-    # 1. OPSD Energy Domain
+    # 1. OPSD Energy Domain (DE_LU + DK_1)
     opsd_dir = data_root / "opsd"
-    opsd_names = ["de_lu_summer_2020", "de_lu_winter_2020", "de_lu_raw_issues"]
+    opsd_names = [
+        "de_lu_summer_2020",
+        "de_lu_winter_2020",
+        "de_lu_raw_issues",
+        "dk_1_summer_2020",
+    ]
     opsd_instances = {
         name: load_opsd_instance(opsd_dir / f"{name}.json") for name in opsd_names
     }
@@ -59,6 +69,7 @@ def run_benchmarks(
                 )
 
         opsd_results[name] = {
+            "region": inst.region,
             "metadata": inst.metadata.model_dump(),
             "system": inst.system.model_dump(),
             "audit": opsd_audits[name].model_dump(),
@@ -80,17 +91,32 @@ def run_benchmarks(
         target_result=opsd_ortools_results["de_lu_winter_2020"],
     )
 
+    opsd_cross_country_drift = compare_instances(
+        opsd_instances["de_lu_summer_2020"],
+        opsd_instances["dk_1_summer_2020"],
+        method="ortools",
+        baseline_result=opsd_ortools_results["de_lu_summer_2020"],
+        target_result=opsd_ortools_results["dk_1_summer_2020"],
+    )
+
     opsd_report = {
         "generated_at": generated_at,
         "domain": "opsd",
-        "source": "Open Power System Data (OPSD) 2020-10-06, CC BY 4.0",
+        "source": "Open Power System Data (OPSD) 2020-10-06, CC BY 4.0 (DE_LU & DK_1)",
         "instances": opsd_results,
         "drift": opsd_drift.model_dump(),
+        "cross_country_drift": opsd_cross_country_drift.model_dump(),
     }
 
-    # 2. CVRPLIB Logistics Domain
+    # 2. CVRPLIB Logistics Domain (Augerat Set A + Uchoa Set X)
     cvrp_dir = data_root / "cvrplib"
-    cvrp_names = ["A-n32-k5", "A-n45-k6", "A-n60-k9"]
+    cvrp_names = [
+        "A-n32-k5",
+        "A-n45-k6",
+        "A-n60-k9",
+        "X-n101-k25",
+        "X-n115-k10",
+    ]
     cvrp_instances = {
         name: load_cvrp_instance(cvrp_dir / f"{name}.vrp") for name in cvrp_names
     }
@@ -98,16 +124,18 @@ def run_benchmarks(
 
     cvrp_results: dict[str, dict[str, Any]] = {}
     cvrp_ortools_results = {}
+    cvrp_convergence_profiles: dict[str, dict[str, Any]] = {}
     for name, inst in cvrp_instances.items():
         greedy_res = solve_cvrp(inst, method="greedy", enforce_gate=True)
         local_res = solve_cvrp(inst, method="local_search", enforce_gate=True)
-        ortools_res = solve_cvrp(
+        ortools_res, conv_profile = solve_cvrp_metaheuristics(
             inst,
-            method="ortools",
             time_limit_s=cvrp_time_limit_s,
             enforce_gate=True,
         )
         cvrp_ortools_results[name] = ortools_res
+        conv_dump = conv_profile.model_dump()
+        cvrp_convergence_profiles[name] = conv_dump
 
         cvrp_results[name] = {
             "name": inst.name,
@@ -120,10 +148,11 @@ def run_benchmarks(
             "bks": inst.bks.model_dump() if inst.bks else None,
             "audit": cvrp_audits[name].model_dump(),
             "solvers": {
-                "greedy": greedy_res.model_dump(),
-                "local_search": local_res.model_dump(),
-                "ortools": ortools_res.model_dump(),
+                "greedy": greedy_res.model_dump(exclude={"convergence_profile"}),
+                "local_search": local_res.model_dump(exclude={"convergence_profile"}),
+                "ortools": ortools_res.model_dump(exclude={"convergence_profile"}),
             },
+            "convergence_profile": conv_dump,
         }
 
     cvrp_drift = compare_instances(
@@ -137,7 +166,7 @@ def run_benchmarks(
     cvrp_report = {
         "generated_at": generated_at,
         "domain": "cvrp",
-        "source": "CVRPLIB Augerat Set A (PUC-Rio)",
+        "source": "CVRPLIB Augerat Set A & Uchoa Set X (PUC-Rio)",
         "instances": cvrp_results,
         "drift": cvrp_drift.model_dump(),
     }
@@ -149,6 +178,7 @@ def run_benchmarks(
         opsd_summary_rows.append(
             {
                 "instance": name,
+                "region": entry["region"],
                 "audit_status": entry["audit"]["status"],
                 "error_count": entry["audit"]["error_count"],
                 "warning_count": entry["audit"]["warning_count"],
@@ -184,6 +214,7 @@ def run_benchmarks(
                 "ortools_cost": entry["solvers"]["ortools"]["objective_value"],
                 "ortools_gap_pct": entry["solvers"]["ortools"]["gap_to_bks_pct"],
                 "ortools_time_ms": entry["solvers"]["ortools"]["solve_time_ms"],
+                "best_metaheuristic": entry["convergence_profile"]["best_metaheuristic"],
             }
         )
 
@@ -192,9 +223,11 @@ def run_benchmarks(
         "opsd": {
             "summary": opsd_summary_rows,
             "drift": opsd_drift.model_dump(),
+            "cross_country_drift": opsd_cross_country_drift.model_dump(),
         },
         "cvrp": {
             "summary": cvrp_summary_rows,
+            "convergence_profiles": cvrp_convergence_profiles,
             "drift": cvrp_drift.model_dump(),
         },
     }

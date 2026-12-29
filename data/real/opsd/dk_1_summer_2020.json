@@ -1,0 +1,1207 @@
+{
+  "name": "dk_1_summer_2020",
+  "region": "DK_1",
+  "metadata": {
+    "source": "Open Power System Data (OPSD)",
+    "source_url": "https://data.open-power-system-data.org/time_series/2020-10-06/time_series_60min_singleindex.csv",
+    "license": "CC BY 4.0",
+    "citation": "Open Power System Data. 2020. Data Package Time series. Version 2020-10-06. https://doi.org/10.25832/time_series/2020-10-06",
+    "dataset_version": "2020-10-06",
+    "description": "One full summer week (168h) in DK_1 (Western Denmark) bidding zone, June 2020, with complete real ENTSO-E load, solar, wind, and day-ahead prices.",
+    "start_timestamp": "2020-06-08T00:00:00Z",
+    "end_timestamp": "2020-06-14T23:00:00Z",
+    "fetched_at": "2026-12-29T14:28:01+00:00",
+    "columns": {
+      "timestamp": "utc_timestamp",
+      "load_mw": "DK_1_load_actual_entsoe_transparency",
+      "solar_mw": "DK_1_solar_generation_actual",
+      "wind_mw": "DK_1_wind_generation_actual",
+      "price_eur_mwh": "DK_1_price_day_ahead"
+    }
+  },
+  "system": {
+    "installed_thermal_capacity_mw": 4000.0,
+    "battery_capacity_mwh": 400.0,
+    "battery_max_power_mw": 100.0,
+    "battery_efficiency": 0.9,
+    "battery_initial_soc_mwh": 200.0
+  },
+  "records": [
+    {
+      "timestamp": "2020-06-08T00:00:00Z",
+      "load_mw": 1671.53,
+      "solar_mw": 0.0,
+      "wind_mw": 91.63,
+      "price_eur_mwh": 22.01
+    },
+    {
+      "timestamp": "2020-06-08T01:00:00Z",
+      "load_mw": 1672.39,
+      "solar_mw": 0.04,
+      "wind_mw": 93.09,
+      "price_eur_mwh": 21.36
+    },
+    {
+      "timestamp": "2020-06-08T02:00:00Z",
+      "load_mw": 1701.49,
+      "solar_mw": 0.58,
+      "wind_mw": 100.12,
+      "price_eur_mwh": 21.25
+    },
+    {
+      "timestamp": "2020-06-08T03:00:00Z",
+      "load_mw": 1811.5,
+      "solar_mw": 19.33,
+      "wind_mw": 130.99,
+      "price_eur_mwh": 23.03
+    },
+    {
+      "timestamp": "2020-06-08T04:00:00Z",
+      "load_mw": 2150.94,
+      "solar_mw": 75.04,
+      "wind_mw": 104.35,
+      "price_eur_mwh": 33.45
+    },
+    {
+      "timestamp": "2020-06-08T05:00:00Z",
+      "load_mw": 2558.85,
+      "solar_mw": 163.42,
+      "wind_mw": 150.54,
+      "price_eur_mwh": 42.15
+    },
+    {
+      "timestamp": "2020-06-08T06:00:00Z",
+      "load_mw": 2747.78,
+      "solar_mw": 262.95,
+      "wind_mw": 330.07,
+      "price_eur_mwh": 40.25
+    },
+    {
+      "timestamp": "2020-06-08T07:00:00Z",
+      "load_mw": 2810.04,
+      "solar_mw": 373.19,
+      "wind_mw": 492.0,
+      "price_eur_mwh": 34.76
+    },
+    {
+      "timestamp": "2020-06-08T08:00:00Z",
+      "load_mw": 2863.57,
+      "solar_mw": 417.67,
+      "wind_mw": 449.12,
+      "price_eur_mwh": 33.95
+    },
+    {
+      "timestamp": "2020-06-08T09:00:00Z",
+      "load_mw": 2867.04,
+      "solar_mw": 428.12,
+      "wind_mw": 570.85,
+      "price_eur_mwh": 35.0
+    },
+    {
+      "timestamp": "2020-06-08T10:00:00Z",
+      "load_mw": 2797.82,
+      "solar_mw": 433.91,
+      "wind_mw": 531.15,
+      "price_eur_mwh": 33.0
+    },
+    {
+      "timestamp": "2020-06-08T11:00:00Z",
+      "load_mw": 2813.88,
+      "solar_mw": 435.43,
+      "wind_mw": 485.73,
+      "price_eur_mwh": 31.93
+    },
+    {
+      "timestamp": "2020-06-08T12:00:00Z",
+      "load_mw": 2701.31,
+      "solar_mw": 388.12,
+      "wind_mw": 431.95,
+      "price_eur_mwh": 30.2
+    },
+    {
+      "timestamp": "2020-06-08T13:00:00Z",
+      "load_mw": 2618.13,
+      "solar_mw": 411.16,
+      "wind_mw": 496.38,
+      "price_eur_mwh": 29.28
+    },
+    {
+      "timestamp": "2020-06-08T14:00:00Z",
+      "load_mw": 2601.2,
+      "solar_mw": 384.6,
+      "wind_mw": 538.34,
+      "price_eur_mwh": 29.08
+    },
+    {
+      "timestamp": "2020-06-08T15:00:00Z",
+      "load_mw": 2755.95,
+      "solar_mw": 332.99,
+      "wind_mw": 586.69,
+      "price_eur_mwh": 33.31
+    },
+    {
+      "timestamp": "2020-06-08T16:00:00Z",
+      "load_mw": 2645.49,
+      "solar_mw": 223.46,
+      "wind_mw": 577.4,
+      "price_eur_mwh": 38.85
+    },
+    {
+      "timestamp": "2020-06-08T17:00:00Z",
+      "load_mw": 2449.02,
+      "solar_mw": 138.55,
+      "wind_mw": 531.06,
+      "price_eur_mwh": 38.65
+    },
+    {
+      "timestamp": "2020-06-08T18:00:00Z",
+      "load_mw": 2295.61,
+      "solar_mw": 73.51,
+      "wind_mw": 477.01,
+      "price_eur_mwh": 35.23
+    },
+    {
+      "timestamp": "2020-06-08T19:00:00Z",
+      "load_mw": 2156.34,
+      "solar_mw": 12.47,
+      "wind_mw": 381.83,
+      "price_eur_mwh": 34.6
+    },
+    {
+      "timestamp": "2020-06-08T20:00:00Z",
+      "load_mw": 2081.2,
+      "solar_mw": 0.2,
+      "wind_mw": 451.16,
+      "price_eur_mwh": 33.05
+    },
+    {
+      "timestamp": "2020-06-08T21:00:00Z",
+      "load_mw": 1931.46,
+      "solar_mw": 0.01,
+      "wind_mw": 440.29,
+      "price_eur_mwh": 30.0
+    },
+    {
+      "timestamp": "2020-06-08T22:00:00Z",
+      "load_mw": 1821.44,
+      "solar_mw": 0.0,
+      "wind_mw": 351.78,
+      "price_eur_mwh": 28.39
+    },
+    {
+      "timestamp": "2020-06-08T23:00:00Z",
+      "load_mw": 1779.91,
+      "solar_mw": 0.0,
+      "wind_mw": 269.0,
+      "price_eur_mwh": 25.79
+    },
+    {
+      "timestamp": "2020-06-09T00:00:00Z",
+      "load_mw": 1749.18,
+      "solar_mw": 0.0,
+      "wind_mw": 200.86,
+      "price_eur_mwh": 24.08
+    },
+    {
+      "timestamp": "2020-06-09T01:00:00Z",
+      "load_mw": 1749.39,
+      "solar_mw": 0.03,
+      "wind_mw": 237.86,
+      "price_eur_mwh": 23.67
+    },
+    {
+      "timestamp": "2020-06-09T02:00:00Z",
+      "load_mw": 1773.7,
+      "solar_mw": 0.4,
+      "wind_mw": 220.86,
+      "price_eur_mwh": 23.48
+    },
+    {
+      "timestamp": "2020-06-09T03:00:00Z",
+      "load_mw": 1866.43,
+      "solar_mw": 17.95,
+      "wind_mw": 214.53,
+      "price_eur_mwh": 25.27
+    },
+    {
+      "timestamp": "2020-06-09T04:00:00Z",
+      "load_mw": 2179.38,
+      "solar_mw": 68.73,
+      "wind_mw": 220.44,
+      "price_eur_mwh": 33.43
+    },
+    {
+      "timestamp": "2020-06-09T05:00:00Z",
+      "load_mw": 2570.62,
+      "solar_mw": 138.66,
+      "wind_mw": 204.04,
+      "price_eur_mwh": 43.85
+    },
+    {
+      "timestamp": "2020-06-09T06:00:00Z",
+      "load_mw": 2746.17,
+      "solar_mw": 218.38,
+      "wind_mw": 218.36,
+      "price_eur_mwh": 52.31
+    },
+    {
+      "timestamp": "2020-06-09T07:00:00Z",
+      "load_mw": 2761.79,
+      "solar_mw": 253.01,
+      "wind_mw": 185.53,
+      "price_eur_mwh": 42.46
+    },
+    {
+      "timestamp": "2020-06-09T08:00:00Z",
+      "load_mw": 2824.37,
+      "solar_mw": 314.67,
+      "wind_mw": 168.26,
+      "price_eur_mwh": 46.62
+    },
+    {
+      "timestamp": "2020-06-09T09:00:00Z",
+      "load_mw": 2779.19,
+      "solar_mw": 351.92,
+      "wind_mw": 171.78,
+      "price_eur_mwh": 46.68
+    },
+    {
+      "timestamp": "2020-06-09T10:00:00Z",
+      "load_mw": 2681.96,
+      "solar_mw": 358.16,
+      "wind_mw": 167.02,
+      "price_eur_mwh": 44.12
+    },
+    {
+      "timestamp": "2020-06-09T11:00:00Z",
+      "load_mw": 2802.41,
+      "solar_mw": 409.98,
+      "wind_mw": 171.29,
+      "price_eur_mwh": 39.11
+    },
+    {
+      "timestamp": "2020-06-09T12:00:00Z",
+      "load_mw": 2747.0,
+      "solar_mw": 394.98,
+      "wind_mw": 173.9,
+      "price_eur_mwh": 36.39
+    },
+    {
+      "timestamp": "2020-06-09T13:00:00Z",
+      "load_mw": 2598.25,
+      "solar_mw": 366.58,
+      "wind_mw": 161.52,
+      "price_eur_mwh": 33.49
+    },
+    {
+      "timestamp": "2020-06-09T14:00:00Z",
+      "load_mw": 2574.54,
+      "solar_mw": 345.39,
+      "wind_mw": 123.62,
+      "price_eur_mwh": 33.76
+    },
+    {
+      "timestamp": "2020-06-09T15:00:00Z",
+      "load_mw": 2679.84,
+      "solar_mw": 274.09,
+      "wind_mw": 105.09,
+      "price_eur_mwh": 41.61
+    },
+    {
+      "timestamp": "2020-06-09T16:00:00Z",
+      "load_mw": 2614.63,
+      "solar_mw": 221.84,
+      "wind_mw": 88.87,
+      "price_eur_mwh": 45.21
+    },
+    {
+      "timestamp": "2020-06-09T17:00:00Z",
+      "load_mw": 2461.92,
+      "solar_mw": 161.15,
+      "wind_mw": 76.99,
+      "price_eur_mwh": 48.07
+    },
+    {
+      "timestamp": "2020-06-09T18:00:00Z",
+      "load_mw": 2305.78,
+      "solar_mw": 60.9,
+      "wind_mw": 68.72,
+      "price_eur_mwh": 43.09
+    },
+    {
+      "timestamp": "2020-06-09T19:00:00Z",
+      "load_mw": 2171.62,
+      "solar_mw": 9.35,
+      "wind_mw": 56.33,
+      "price_eur_mwh": 37.47
+    },
+    {
+      "timestamp": "2020-06-09T20:00:00Z",
+      "load_mw": 2097.27,
+      "solar_mw": 0.26,
+      "wind_mw": 57.84,
+      "price_eur_mwh": 32.83
+    },
+    {
+      "timestamp": "2020-06-09T21:00:00Z",
+      "load_mw": 1948.51,
+      "solar_mw": 0.01,
+      "wind_mw": 53.77,
+      "price_eur_mwh": 29.06
+    },
+    {
+      "timestamp": "2020-06-09T22:00:00Z",
+      "load_mw": 1833.52,
+      "solar_mw": 0.0,
+      "wind_mw": 48.96,
+      "price_eur_mwh": 26.09
+    },
+    {
+      "timestamp": "2020-06-09T23:00:00Z",
+      "load_mw": 1776.3,
+      "solar_mw": 0.0,
+      "wind_mw": 49.87,
+      "price_eur_mwh": 24.2
+    },
+    {
+      "timestamp": "2020-06-10T00:00:00Z",
+      "load_mw": 1766.99,
+      "solar_mw": 0.0,
+      "wind_mw": 50.89,
+      "price_eur_mwh": 22.61
+    },
+    {
+      "timestamp": "2020-06-10T01:00:00Z",
+      "load_mw": 1769.62,
+      "solar_mw": 0.05,
+      "wind_mw": 51.12,
+      "price_eur_mwh": 21.49
+    },
+    {
+      "timestamp": "2020-06-10T02:00:00Z",
+      "load_mw": 1785.88,
+      "solar_mw": 0.81,
+      "wind_mw": 50.44,
+      "price_eur_mwh": 22.58
+    },
+    {
+      "timestamp": "2020-06-10T03:00:00Z",
+      "load_mw": 1880.03,
+      "solar_mw": 17.66,
+      "wind_mw": 56.46,
+      "price_eur_mwh": 24.15
+    },
+    {
+      "timestamp": "2020-06-10T04:00:00Z",
+      "load_mw": 2208.55,
+      "solar_mw": 68.17,
+      "wind_mw": 83.29,
+      "price_eur_mwh": 29.41
+    },
+    {
+      "timestamp": "2020-06-10T05:00:00Z",
+      "load_mw": 2572.94,
+      "solar_mw": 135.6,
+      "wind_mw": 94.41,
+      "price_eur_mwh": 35.5
+    },
+    {
+      "timestamp": "2020-06-10T06:00:00Z",
+      "load_mw": 2704.61,
+      "solar_mw": 236.13,
+      "wind_mw": 100.38,
+      "price_eur_mwh": 42.15
+    },
+    {
+      "timestamp": "2020-06-10T07:00:00Z",
+      "load_mw": 2759.74,
+      "solar_mw": 325.55,
+      "wind_mw": 106.49,
+      "price_eur_mwh": 41.06
+    },
+    {
+      "timestamp": "2020-06-10T08:00:00Z",
+      "load_mw": 2857.08,
+      "solar_mw": 448.48,
+      "wind_mw": 116.44,
+      "price_eur_mwh": 40.4
+    },
+    {
+      "timestamp": "2020-06-10T09:00:00Z",
+      "load_mw": 2824.04,
+      "solar_mw": 500.54,
+      "wind_mw": 132.79,
+      "price_eur_mwh": 35.81
+    },
+    {
+      "timestamp": "2020-06-10T10:00:00Z",
+      "load_mw": 2823.26,
+      "solar_mw": 593.77,
+      "wind_mw": 182.63,
+      "price_eur_mwh": 34.9
+    },
+    {
+      "timestamp": "2020-06-10T11:00:00Z",
+      "load_mw": 2807.16,
+      "solar_mw": 553.17,
+      "wind_mw": 207.93,
+      "price_eur_mwh": 34.14
+    },
+    {
+      "timestamp": "2020-06-10T12:00:00Z",
+      "load_mw": 2728.14,
+      "solar_mw": 485.82,
+      "wind_mw": 263.48,
+      "price_eur_mwh": 32.4
+    },
+    {
+      "timestamp": "2020-06-10T13:00:00Z",
+      "load_mw": 2654.56,
+      "solar_mw": 515.34,
+      "wind_mw": 375.01,
+      "price_eur_mwh": 31.3
+    },
+    {
+      "timestamp": "2020-06-10T14:00:00Z",
+      "load_mw": 2606.14,
+      "solar_mw": 437.97,
+      "wind_mw": 498.28,
+      "price_eur_mwh": 30.24
+    },
+    {
+      "timestamp": "2020-06-10T15:00:00Z",
+      "load_mw": 2715.92,
+      "solar_mw": 364.12,
+      "wind_mw": 623.77,
+      "price_eur_mwh": 31.87
+    },
+    {
+      "timestamp": "2020-06-10T16:00:00Z",
+      "load_mw": 2630.0,
+      "solar_mw": 266.9,
+      "wind_mw": 762.08,
+      "price_eur_mwh": 33.77
+    },
+    {
+      "timestamp": "2020-06-10T17:00:00Z",
+      "load_mw": 2448.12,
+      "solar_mw": 117.97,
+      "wind_mw": 894.52,
+      "price_eur_mwh": 34.91
+    },
+    {
+      "timestamp": "2020-06-10T18:00:00Z",
+      "load_mw": 2295.88,
+      "solar_mw": 26.48,
+      "wind_mw": 949.99,
+      "price_eur_mwh": 33.05
+    },
+    {
+      "timestamp": "2020-06-10T19:00:00Z",
+      "load_mw": 2202.82,
+      "solar_mw": 2.68,
+      "wind_mw": 970.18,
+      "price_eur_mwh": 31.5
+    },
+    {
+      "timestamp": "2020-06-10T20:00:00Z",
+      "load_mw": 2087.66,
+      "solar_mw": 0.2,
+      "wind_mw": 1056.13,
+      "price_eur_mwh": 31.45
+    },
+    {
+      "timestamp": "2020-06-10T21:00:00Z",
+      "load_mw": 1944.51,
+      "solar_mw": 0.01,
+      "wind_mw": 1021.9,
+      "price_eur_mwh": 27.77
+    },
+    {
+      "timestamp": "2020-06-10T22:00:00Z",
+      "load_mw": 1802.6,
+      "solar_mw": 0.0,
+      "wind_mw": 1099.03,
+      "price_eur_mwh": 26.06
+    },
+    {
+      "timestamp": "2020-06-10T23:00:00Z",
+      "load_mw": 1770.02,
+      "solar_mw": 0.0,
+      "wind_mw": 1186.54,
+      "price_eur_mwh": 22.75
+    },
+    {
+      "timestamp": "2020-06-11T00:00:00Z",
+      "load_mw": 1758.67,
+      "solar_mw": 0.0,
+      "wind_mw": 1323.78,
+      "price_eur_mwh": 21.07
+    },
+    {
+      "timestamp": "2020-06-11T01:00:00Z",
+      "load_mw": 1746.2,
+      "solar_mw": 0.03,
+      "wind_mw": 1518.66,
+      "price_eur_mwh": 19.43
+    },
+    {
+      "timestamp": "2020-06-11T02:00:00Z",
+      "load_mw": 1765.64,
+      "solar_mw": 0.35,
+      "wind_mw": 1673.43,
+      "price_eur_mwh": 18.96
+    },
+    {
+      "timestamp": "2020-06-11T03:00:00Z",
+      "load_mw": 1855.21,
+      "solar_mw": 5.95,
+      "wind_mw": 1684.09,
+      "price_eur_mwh": 18.96
+    },
+    {
+      "timestamp": "2020-06-11T04:00:00Z",
+      "load_mw": 2190.98,
+      "solar_mw": 38.67,
+      "wind_mw": 1782.02,
+      "price_eur_mwh": 21.56
+    },
+    {
+      "timestamp": "2020-06-11T05:00:00Z",
+      "load_mw": 2518.12,
+      "solar_mw": 85.75,
+      "wind_mw": 1731.28,
+      "price_eur_mwh": 26.06
+    },
+    {
+      "timestamp": "2020-06-11T06:00:00Z",
+      "load_mw": 2716.65,
+      "solar_mw": 155.03,
+      "wind_mw": 1849.19,
+      "price_eur_mwh": 30.0
+    },
+    {
+      "timestamp": "2020-06-11T07:00:00Z",
+      "load_mw": 2779.83,
+      "solar_mw": 301.71,
+      "wind_mw": 1864.71,
+      "price_eur_mwh": 28.96
+    },
+    {
+      "timestamp": "2020-06-11T08:00:00Z",
+      "load_mw": 2821.63,
+      "solar_mw": 441.37,
+      "wind_mw": 2096.41,
+      "price_eur_mwh": 26.06
+    },
+    {
+      "timestamp": "2020-06-11T09:00:00Z",
+      "load_mw": 2937.58,
+      "solar_mw": 540.09,
+      "wind_mw": 2316.8,
+      "price_eur_mwh": 25.51
+    },
+    {
+      "timestamp": "2020-06-11T10:00:00Z",
+      "load_mw": 2916.77,
+      "solar_mw": 594.06,
+      "wind_mw": 2525.48,
+      "price_eur_mwh": 23.89
+    },
+    {
+      "timestamp": "2020-06-11T11:00:00Z",
+      "load_mw": 2883.86,
+      "solar_mw": 601.43,
+      "wind_mw": 2796.19,
+      "price_eur_mwh": 21.99
+    },
+    {
+      "timestamp": "2020-06-11T12:00:00Z",
+      "load_mw": 2821.05,
+      "solar_mw": 588.67,
+      "wind_mw": 2919.49,
+      "price_eur_mwh": 20.5
+    },
+    {
+      "timestamp": "2020-06-11T13:00:00Z",
+      "load_mw": 2688.99,
+      "solar_mw": 550.62,
+      "wind_mw": 2818.37,
+      "price_eur_mwh": 19.1
+    },
+    {
+      "timestamp": "2020-06-11T14:00:00Z",
+      "load_mw": 2665.36,
+      "solar_mw": 496.65,
+      "wind_mw": 2634.83,
+      "price_eur_mwh": 19.28
+    },
+    {
+      "timestamp": "2020-06-11T15:00:00Z",
+      "load_mw": 2764.45,
+      "solar_mw": 367.38,
+      "wind_mw": 2356.69,
+      "price_eur_mwh": 23.07
+    },
+    {
+      "timestamp": "2020-06-11T16:00:00Z",
+      "load_mw": 2669.83,
+      "solar_mw": 270.5,
+      "wind_mw": 2157.37,
+      "price_eur_mwh": 26.08
+    },
+    {
+      "timestamp": "2020-06-11T17:00:00Z",
+      "load_mw": 2475.34,
+      "solar_mw": 116.11,
+      "wind_mw": 1834.27,
+      "price_eur_mwh": 30.65
+    },
+    {
+      "timestamp": "2020-06-11T18:00:00Z",
+      "load_mw": 2319.34,
+      "solar_mw": 41.2,
+      "wind_mw": 1671.93,
+      "price_eur_mwh": 30.17
+    },
+    {
+      "timestamp": "2020-06-11T19:00:00Z",
+      "load_mw": 2222.52,
+      "solar_mw": 6.64,
+      "wind_mw": 1588.75,
+      "price_eur_mwh": 27.09
+    },
+    {
+      "timestamp": "2020-06-11T20:00:00Z",
+      "load_mw": 2128.74,
+      "solar_mw": 0.24,
+      "wind_mw": 1588.92,
+      "price_eur_mwh": 26.51
+    },
+    {
+      "timestamp": "2020-06-11T21:00:00Z",
+      "load_mw": 2002.44,
+      "solar_mw": 0.02,
+      "wind_mw": 1685.37,
+      "price_eur_mwh": 23.81
+    },
+    {
+      "timestamp": "2020-06-11T22:00:00Z",
+      "load_mw": 1910.77,
+      "solar_mw": 0.0,
+      "wind_mw": 1482.55,
+      "price_eur_mwh": 20.72
+    },
+    {
+      "timestamp": "2020-06-11T23:00:00Z",
+      "load_mw": 1839.11,
+      "solar_mw": 0.0,
+      "wind_mw": 1255.84,
+      "price_eur_mwh": 17.96
+    },
+    {
+      "timestamp": "2020-06-12T00:00:00Z",
+      "load_mw": 1773.11,
+      "solar_mw": 0.0,
+      "wind_mw": 1481.1,
+      "price_eur_mwh": 17.09
+    },
+    {
+      "timestamp": "2020-06-12T01:00:00Z",
+      "load_mw": 1742.81,
+      "solar_mw": 0.06,
+      "wind_mw": 1448.05,
+      "price_eur_mwh": 12.44
+    },
+    {
+      "timestamp": "2020-06-12T02:00:00Z",
+      "load_mw": 1788.88,
+      "solar_mw": 0.25,
+      "wind_mw": 1759.25,
+      "price_eur_mwh": 12.48
+    },
+    {
+      "timestamp": "2020-06-12T03:00:00Z",
+      "load_mw": 1873.75,
+      "solar_mw": 2.87,
+      "wind_mw": 1917.38,
+      "price_eur_mwh": 13.74
+    },
+    {
+      "timestamp": "2020-06-12T04:00:00Z",
+      "load_mw": 2211.75,
+      "solar_mw": 20.46,
+      "wind_mw": 2048.52,
+      "price_eur_mwh": 20.2
+    },
+    {
+      "timestamp": "2020-06-12T05:00:00Z",
+      "load_mw": 2601.41,
+      "solar_mw": 57.39,
+      "wind_mw": 2093.22,
+      "price_eur_mwh": 24.9
+    },
+    {
+      "timestamp": "2020-06-12T06:00:00Z",
+      "load_mw": 2727.86,
+      "solar_mw": 97.49,
+      "wind_mw": 2301.86,
+      "price_eur_mwh": 26.01
+    },
+    {
+      "timestamp": "2020-06-12T07:00:00Z",
+      "load_mw": 2735.54,
+      "solar_mw": 123.05,
+      "wind_mw": 2397.79,
+      "price_eur_mwh": 23.23
+    },
+    {
+      "timestamp": "2020-06-12T08:00:00Z",
+      "load_mw": 2812.95,
+      "solar_mw": 135.67,
+      "wind_mw": 2304.15,
+      "price_eur_mwh": 21.07
+    },
+    {
+      "timestamp": "2020-06-12T09:00:00Z",
+      "load_mw": 2784.06,
+      "solar_mw": 174.19,
+      "wind_mw": 2235.26,
+      "price_eur_mwh": 20.5
+    },
+    {
+      "timestamp": "2020-06-12T10:00:00Z",
+      "load_mw": 2740.43,
+      "solar_mw": 227.38,
+      "wind_mw": 2188.33,
+      "price_eur_mwh": 19.45
+    },
+    {
+      "timestamp": "2020-06-12T11:00:00Z",
+      "load_mw": 2654.92,
+      "solar_mw": 172.78,
+      "wind_mw": 2045.43,
+      "price_eur_mwh": 15.2
+    },
+    {
+      "timestamp": "2020-06-12T12:00:00Z",
+      "load_mw": 2514.24,
+      "solar_mw": 135.37,
+      "wind_mw": 1960.76,
+      "price_eur_mwh": 16.19
+    },
+    {
+      "timestamp": "2020-06-12T13:00:00Z",
+      "load_mw": 2431.65,
+      "solar_mw": 119.97,
+      "wind_mw": 2194.37,
+      "price_eur_mwh": 16.14
+    },
+    {
+      "timestamp": "2020-06-12T14:00:00Z",
+      "load_mw": 2422.47,
+      "solar_mw": 110.95,
+      "wind_mw": 2253.54,
+      "price_eur_mwh": 17.4
+    },
+    {
+      "timestamp": "2020-06-12T15:00:00Z",
+      "load_mw": 2559.84,
+      "solar_mw": 116.65,
+      "wind_mw": 2130.87,
+      "price_eur_mwh": 20.06
+    },
+    {
+      "timestamp": "2020-06-12T16:00:00Z",
+      "load_mw": 2490.87,
+      "solar_mw": 91.07,
+      "wind_mw": 1712.67,
+      "price_eur_mwh": 23.53
+    },
+    {
+      "timestamp": "2020-06-12T17:00:00Z",
+      "load_mw": 2289.16,
+      "solar_mw": 64.0,
+      "wind_mw": 1400.31,
+      "price_eur_mwh": 27.51
+    },
+    {
+      "timestamp": "2020-06-12T18:00:00Z",
+      "load_mw": 2149.02,
+      "solar_mw": 17.75,
+      "wind_mw": 1408.74,
+      "price_eur_mwh": 26.22
+    },
+    {
+      "timestamp": "2020-06-12T19:00:00Z",
+      "load_mw": 2024.54,
+      "solar_mw": 3.06,
+      "wind_mw": 1723.5,
+      "price_eur_mwh": 24.7
+    },
+    {
+      "timestamp": "2020-06-12T20:00:00Z",
+      "load_mw": 1953.61,
+      "solar_mw": 0.18,
+      "wind_mw": 1919.97,
+      "price_eur_mwh": 25.46
+    },
+    {
+      "timestamp": "2020-06-12T21:00:00Z",
+      "load_mw": 1857.86,
+      "solar_mw": 0.02,
+      "wind_mw": 2166.03,
+      "price_eur_mwh": 20.78
+    },
+    {
+      "timestamp": "2020-06-12T22:00:00Z",
+      "load_mw": 1765.42,
+      "solar_mw": 0.0,
+      "wind_mw": 1390.86,
+      "price_eur_mwh": 20.98
+    },
+    {
+      "timestamp": "2020-06-12T23:00:00Z",
+      "load_mw": 1719.62,
+      "solar_mw": 0.0,
+      "wind_mw": 1320.41,
+      "price_eur_mwh": 19.44
+    },
+    {
+      "timestamp": "2020-06-13T00:00:00Z",
+      "load_mw": 1664.03,
+      "solar_mw": 0.0,
+      "wind_mw": 1491.24,
+      "price_eur_mwh": 18.7
+    },
+    {
+      "timestamp": "2020-06-13T01:00:00Z",
+      "load_mw": 1624.48,
+      "solar_mw": 0.05,
+      "wind_mw": 1560.08,
+      "price_eur_mwh": 18.8
+    },
+    {
+      "timestamp": "2020-06-13T02:00:00Z",
+      "load_mw": 1592.16,
+      "solar_mw": 0.16,
+      "wind_mw": 1442.33,
+      "price_eur_mwh": 19.0
+    },
+    {
+      "timestamp": "2020-06-13T03:00:00Z",
+      "load_mw": 1594.03,
+      "solar_mw": 4.9,
+      "wind_mw": 1431.31,
+      "price_eur_mwh": 18.9
+    },
+    {
+      "timestamp": "2020-06-13T04:00:00Z",
+      "load_mw": 1704.74,
+      "solar_mw": 32.87,
+      "wind_mw": 1497.16,
+      "price_eur_mwh": 19.33
+    },
+    {
+      "timestamp": "2020-06-13T05:00:00Z",
+      "load_mw": 1870.42,
+      "solar_mw": 69.91,
+      "wind_mw": 1497.15,
+      "price_eur_mwh": 19.86
+    },
+    {
+      "timestamp": "2020-06-13T06:00:00Z",
+      "load_mw": 2055.75,
+      "solar_mw": 120.53,
+      "wind_mw": 1371.12,
+      "price_eur_mwh": 20.0
+    },
+    {
+      "timestamp": "2020-06-13T07:00:00Z",
+      "load_mw": 2181.6,
+      "solar_mw": 170.05,
+      "wind_mw": 1548.96,
+      "price_eur_mwh": 19.1
+    },
+    {
+      "timestamp": "2020-06-13T08:00:00Z",
+      "load_mw": 2252.07,
+      "solar_mw": 190.42,
+      "wind_mw": 1549.44,
+      "price_eur_mwh": 18.5
+    },
+    {
+      "timestamp": "2020-06-13T09:00:00Z",
+      "load_mw": 2164.09,
+      "solar_mw": 191.28,
+      "wind_mw": 1484.93,
+      "price_eur_mwh": 18.11
+    },
+    {
+      "timestamp": "2020-06-13T10:00:00Z",
+      "load_mw": 2233.1,
+      "solar_mw": 193.93,
+      "wind_mw": 1726.67,
+      "price_eur_mwh": 15.0
+    },
+    {
+      "timestamp": "2020-06-13T11:00:00Z",
+      "load_mw": 2185.17,
+      "solar_mw": 202.43,
+      "wind_mw": 1843.9,
+      "price_eur_mwh": 14.9
+    },
+    {
+      "timestamp": "2020-06-13T12:00:00Z",
+      "load_mw": 2173.96,
+      "solar_mw": 254.27,
+      "wind_mw": 1877.16,
+      "price_eur_mwh": 15.3
+    },
+    {
+      "timestamp": "2020-06-13T13:00:00Z",
+      "load_mw": 2205.11,
+      "solar_mw": 222.73,
+      "wind_mw": 1933.54,
+      "price_eur_mwh": 15.84
+    },
+    {
+      "timestamp": "2020-06-13T14:00:00Z",
+      "load_mw": 2179.83,
+      "solar_mw": 128.5,
+      "wind_mw": 1814.73,
+      "price_eur_mwh": 17.5
+    },
+    {
+      "timestamp": "2020-06-13T15:00:00Z",
+      "load_mw": 2303.02,
+      "solar_mw": 105.74,
+      "wind_mw": 1555.71,
+      "price_eur_mwh": 18.5
+    },
+    {
+      "timestamp": "2020-06-13T16:00:00Z",
+      "load_mw": 2246.08,
+      "solar_mw": 139.99,
+      "wind_mw": 1577.31,
+      "price_eur_mwh": 21.93
+    },
+    {
+      "timestamp": "2020-06-13T17:00:00Z",
+      "load_mw": 2122.6,
+      "solar_mw": 96.58,
+      "wind_mw": 1738.51,
+      "price_eur_mwh": 24.87
+    },
+    {
+      "timestamp": "2020-06-13T18:00:00Z",
+      "load_mw": 1994.77,
+      "solar_mw": 31.13,
+      "wind_mw": 1884.47,
+      "price_eur_mwh": 25.96
+    },
+    {
+      "timestamp": "2020-06-13T19:00:00Z",
+      "load_mw": 1928.09,
+      "solar_mw": 5.64,
+      "wind_mw": 1861.23,
+      "price_eur_mwh": 24.42
+    },
+    {
+      "timestamp": "2020-06-13T20:00:00Z",
+      "load_mw": 1872.53,
+      "solar_mw": 0.29,
+      "wind_mw": 1714.97,
+      "price_eur_mwh": 24.85
+    },
+    {
+      "timestamp": "2020-06-13T21:00:00Z",
+      "load_mw": 1805.18,
+      "solar_mw": 0.02,
+      "wind_mw": 1899.94,
+      "price_eur_mwh": 23.06
+    },
+    {
+      "timestamp": "2020-06-13T22:00:00Z",
+      "load_mw": 1680.09,
+      "solar_mw": 0.0,
+      "wind_mw": 2169.85,
+      "price_eur_mwh": 1.23
+    },
+    {
+      "timestamp": "2020-06-13T23:00:00Z",
+      "load_mw": 1657.62,
+      "solar_mw": 0.0,
+      "wind_mw": 2090.35,
+      "price_eur_mwh": 0.98
+    },
+    {
+      "timestamp": "2020-06-14T00:00:00Z",
+      "load_mw": 1536.05,
+      "solar_mw": 0.0,
+      "wind_mw": 2001.75,
+      "price_eur_mwh": 0.79
+    },
+    {
+      "timestamp": "2020-06-14T01:00:00Z",
+      "load_mw": 1524.49,
+      "solar_mw": 0.04,
+      "wind_mw": 2151.68,
+      "price_eur_mwh": 0.5
+    },
+    {
+      "timestamp": "2020-06-14T02:00:00Z",
+      "load_mw": 1538.97,
+      "solar_mw": 0.77,
+      "wind_mw": 2260.93,
+      "price_eur_mwh": 0.45
+    },
+    {
+      "timestamp": "2020-06-14T03:00:00Z",
+      "load_mw": 1555.32,
+      "solar_mw": 17.58,
+      "wind_mw": 2277.13,
+      "price_eur_mwh": 0.8
+    },
+    {
+      "timestamp": "2020-06-14T04:00:00Z",
+      "load_mw": 1652.07,
+      "solar_mw": 65.99,
+      "wind_mw": 2211.16,
+      "price_eur_mwh": 1.22
+    },
+    {
+      "timestamp": "2020-06-14T05:00:00Z",
+      "load_mw": 1786.98,
+      "solar_mw": 150.71,
+      "wind_mw": 2039.67,
+      "price_eur_mwh": 1.66
+    },
+    {
+      "timestamp": "2020-06-14T06:00:00Z",
+      "load_mw": 1939.52,
+      "solar_mw": 288.42,
+      "wind_mw": 1881.01,
+      "price_eur_mwh": 15.0
+    },
+    {
+      "timestamp": "2020-06-14T07:00:00Z",
+      "load_mw": 2131.64,
+      "solar_mw": 453.14,
+      "wind_mw": 1892.96,
+      "price_eur_mwh": 6.7
+    },
+    {
+      "timestamp": "2020-06-14T08:00:00Z",
+      "load_mw": 2219.66,
+      "solar_mw": 592.38,
+      "wind_mw": 2040.21,
+      "price_eur_mwh": 4.71
+    },
+    {
+      "timestamp": "2020-06-14T09:00:00Z",
+      "load_mw": 2250.77,
+      "solar_mw": 647.31,
+      "wind_mw": 2228.24,
+      "price_eur_mwh": 4.53
+    },
+    {
+      "timestamp": "2020-06-14T10:00:00Z",
+      "load_mw": 2268.79,
+      "solar_mw": 697.51,
+      "wind_mw": 2304.17,
+      "price_eur_mwh": 4.21
+    },
+    {
+      "timestamp": "2020-06-14T11:00:00Z",
+      "load_mw": 2255.41,
+      "solar_mw": 714.98,
+      "wind_mw": 2158.6,
+      "price_eur_mwh": 3.94
+    },
+    {
+      "timestamp": "2020-06-14T12:00:00Z",
+      "load_mw": 2209.6,
+      "solar_mw": 698.68,
+      "wind_mw": 1958.71,
+      "price_eur_mwh": 4.05
+    },
+    {
+      "timestamp": "2020-06-14T13:00:00Z",
+      "load_mw": 2169.82,
+      "solar_mw": 677.48,
+      "wind_mw": 1788.88,
+      "price_eur_mwh": 14.49
+    },
+    {
+      "timestamp": "2020-06-14T14:00:00Z",
+      "load_mw": 2193.63,
+      "solar_mw": 603.03,
+      "wind_mw": 1628.75,
+      "price_eur_mwh": 14.8
+    },
+    {
+      "timestamp": "2020-06-14T15:00:00Z",
+      "load_mw": 2327.63,
+      "solar_mw": 476.13,
+      "wind_mw": 1680.34,
+      "price_eur_mwh": 17.7
+    },
+    {
+      "timestamp": "2020-06-14T16:00:00Z",
+      "load_mw": 2315.66,
+      "solar_mw": 331.62,
+      "wind_mw": 1398.31,
+      "price_eur_mwh": 21.08
+    },
+    {
+      "timestamp": "2020-06-14T17:00:00Z",
+      "load_mw": 2186.96,
+      "solar_mw": 186.55,
+      "wind_mw": 1171.06,
+      "price_eur_mwh": 23.8
+    },
+    {
+      "timestamp": "2020-06-14T18:00:00Z",
+      "load_mw": 2091.18,
+      "solar_mw": 79.74,
+      "wind_mw": 925.12,
+      "price_eur_mwh": 25.97
+    },
+    {
+      "timestamp": "2020-06-14T19:00:00Z",
+      "load_mw": 1978.44,
+      "solar_mw": 12.75,
+      "wind_mw": 808.83,
+      "price_eur_mwh": 25.87
+    },
+    {
+      "timestamp": "2020-06-14T20:00:00Z",
+      "load_mw": 1912.74,
+      "solar_mw": 0.37,
+      "wind_mw": 694.27,
+      "price_eur_mwh": 27.91
+    },
+    {
+      "timestamp": "2020-06-14T21:00:00Z",
+      "load_mw": 1844.81,
+      "solar_mw": 0.02,
+      "wind_mw": 541.36,
+      "price_eur_mwh": 23.17
+    },
+    {
+      "timestamp": "2020-06-14T22:00:00Z",
+      "load_mw": 1752.87,
+      "solar_mw": 0.0,
+      "wind_mw": 599.24,
+      "price_eur_mwh": 23.07
+    },
+    {
+      "timestamp": "2020-06-14T23:00:00Z",
+      "load_mw": 1700.45,
+      "solar_mw": 0.0,
+      "wind_mw": 595.88,
+      "price_eur_mwh": 20.65
+    }
+  ]
+}
