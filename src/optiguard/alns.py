@@ -69,7 +69,7 @@ def _solution_cost(routes: list[list[int]], depot_idx: int, dist: list[list[int]
     return sum(_route_cost(r, depot_idx, dist) for r in routes if r)
 
 
-def compute_held_karp_cvrp_lb(
+def compute_held_karp_k_forest_lb(
     depot_idx: int,
     demands: list[int],
     capacity: int,
@@ -77,21 +77,31 @@ def compute_held_karp_cvrp_lb(
     fixed_vehicles: int | None = None,
     upper_bound_hint: float | None = None,
     max_iters: int = 110,
-    nodes: list[CvrpNode] | None = None,
 ) -> int:
-    """Compute a provable CVRP lower bound combining Held-Karp k-forest Lagrangian ascent and Haimovich-Rinnooy Kan radial flow.
+    """Compute a valid CVRP Held-Karp k-forest Lagrangian lower bound.
 
-    1. Held-Karp k-forest + depot-degree Lagrangian dual:
-       Any valid CVRP tour with K >= K_min routes decomposes into an (n_c - K)-edge forest
-       over customers plus 2*K depot-customer edges (multiplicity <= 2 per customer).
-    2. Haimovich-Rinnooy Kan capacitated radial flow bound (adjusted for EUC_2D rounding):
-       Every route R satisfies sum_{e in R} d_euc(e) >= 2 * max_{i in R} d_euc(0, i)
-       >= 2 * sum_{i in R} (q_i / Q) * d_euc(0, i), minus at most 0.5 per rounded EUC_2D edge.
+    Mathematical assumptions and validity:
+    1. Symmetric integer edge weights: dist[i][j] == dist[j][i] in Z>=0 for all i, j.
+    2. Positive capacity Q > 0 and non-negative customer demands q_i >= 0.
+    3. Every feasible K-route CVRP solution satisfies K in [k_min, k_max], where
+       k_min = max(1, ceil(sum(q_i) / Q)) and k_max = min(n_c, fixed_vehicles)
+       when a fixed fleet upper bound is enforced, or k_max = n_c otherwise.
+    4. Any K-route CVRP tour decomposes into an acyclic (n_c - K)-edge spanning
+       forest over customers V_c and a 2*K-edge depot multiset with multiplicity
+       at most 2 per customer (single-customer pendulum route 0-i-0).
+    5. Relaxing customer degrees deg(i) = 2 with Lagrangian multipliers pi in R^{n_c}
+       gives modified weights w_ij = dist[i][j] + pi[i] + pi[j] and w_0i = dist[0][i] + pi[i].
+       By the matroid greedy property on the graphic matroid of K_{n_c}, sorting
+       Prim's MST edges ascending gives the exact minimum-weight (n_c - K)-forest
+       for every K regardless of edge weight signs.
+    6. Minimizing over K in [k_min, k_max] and subtracting 2 * sum(pi) yields a
+       valid lower bound L(pi) <= Z*_CVRP for every pi. Because Z*_CVRP is integer,
+       ceil(L(pi) - eps) is a valid integer lower bound.
     """
     n_total = len(demands)
     customers = [i for i in range(n_total) if i != depot_idx]
     n_c = len(customers)
-    if n_c == 0 or capacity <= 0:
+    if n_c == 0 or capacity <= 0 or any(demands[i] < 0 for i in customers):
         return 0
 
     total_demand = sum(demands[i] for i in customers)
@@ -104,17 +114,6 @@ def compute_held_karp_cvrp_lb(
     if n_c == 1:
         c0 = customers[0]
         return 2 * dist[depot_idx][c0]
-
-    radial_lb = 0
-    if nodes is not None and len(nodes) == n_total:
-        dep_node = nodes[depot_idx]
-        rad_euc = 2.0 * sum(
-            (demands[i] / capacity)
-            * math.hypot(nodes[i].x - dep_node.x, nodes[i].y - dep_node.y)
-            for i in customers
-        )
-        # An EUC_2D integer edge satisfies EUC_2D(e) >= euclid(e) - 0.5 across at most n_c + k_max edges
-        radial_lb = max(0, int(math.ceil(rad_euc - 0.5 * (n_c + k_max) - 1e-7)))
 
     # Pre-extract customer-customer distance rows and depot distances in local 0..n_c-1 indexing
     c_dist = [[dist[customers[i]][customers[j]] for j in range(n_c)] for i in range(n_c)]
@@ -156,7 +155,7 @@ def compute_held_karp_cvrp_lb(
                         min_edge[v] = w
                         parent[v] = u
 
-        # Sort MST edges ascending; dropping the (K - 1) heaviest edges gives the exact minimum (n_c - K)-forest
+        # Sort MST edges ascending; first (n_c - K) edges form the exact minimum (n_c - K)-forest
         mst_edges.sort(key=lambda item: item[0])
         prefix_forest = [0.0] * (len(mst_edges) + 1)
         for idx, (w, _, _) in enumerate(mst_edges):
@@ -219,8 +218,93 @@ def compute_held_karp_cvrp_lb(
         for i in range(n_c):
             pi[i] += step_size * (deg[i] - 2)
 
-    hk_lb = max(0, int(math.ceil(best_lb - 1e-7)))
-    return max(hk_lb, radial_lb)
+    return max(0, int(math.ceil(best_lb - 1e-6)))
+
+
+def compute_radial_capacity_lb(
+    depot_idx: int,
+    demands: list[int],
+    capacity: int,
+    nodes: list[CvrpNode],
+    fixed_vehicles: int | None = None,
+) -> int:
+    """Compute the Haimovich and Rinnooy Kan (1985) radial capacity CVRP lower bound.
+
+    Mathematical assumptions and validity:
+    1. Edge weights follow TSPLIB EUC_2D rounding: d_int(u, v) = floor(d_euc(u, v) + 0.5).
+    2. Positive capacity Q > 0 and non-negative customer demands q_i >= 0.
+    3. By the Euclidean triangle inequality, every route R has continuous length
+       d_euc(R) >= 2 * max_{i in R} d_euc(0, i) >= 2 * sum_{i in R} (q_i / Q) * d_euc(0, i)
+       since sum_{i in R} (q_i / Q) <= 1 and q_i >= 0.
+    4. Summing over all routes yields d_euc(S) >= 2 * sum_{i in V_c} (q_i / Q) * d_euc(0, i).
+    5. Each rounded EUC_2D edge satisfies d_int(e) >= d_euc(e) - 0.5. A feasible K-route
+       CVRP solution has exactly n_c + K <= n_c + k_max edges, so
+       d_int(S) >= 2 * sum_{i in V_c} (q_i / Q) * d_euc(0, i) - 0.5 * (n_c + k_max).
+    6. Because d_int(S) is integer, taking ceil(... - eps) yields a valid integer lower bound.
+    """
+    n_total = len(demands)
+    if len(nodes) != n_total or capacity <= 0:
+        return 0
+
+    customers = [i for i in range(n_total) if i != depot_idx]
+    n_c = len(customers)
+    if n_c == 0 or any(demands[i] < 0 for i in customers):
+        return 0
+
+    total_demand = sum(demands[i] for i in customers)
+    k_min = max(1, math.ceil(total_demand / capacity))
+    if fixed_vehicles is not None:
+        k_max = max(k_min, min(n_c, fixed_vehicles))
+    else:
+        k_max = n_c
+
+    dep_node = nodes[depot_idx]
+    rad_euc = 2.0 * sum(
+        (demands[i] / capacity)
+        * math.hypot(nodes[i].x - dep_node.x, nodes[i].y - dep_node.y)
+        for i in customers
+    )
+    return max(0, int(math.ceil(rad_euc - 0.5 * (n_c + k_max) - 1e-6)))
+
+
+def compute_held_karp_cvrp_lb(
+    depot_idx: int,
+    demands: list[int],
+    capacity: int,
+    dist: list[list[int]],
+    fixed_vehicles: int | None = None,
+    upper_bound_hint: float | None = None,
+    max_iters: int = 110,
+    nodes: list[CvrpNode] | None = None,
+) -> int:
+    """Return a conservative valid CVRP lower bound via max(lb_held_karp, lb_radial).
+
+    Combines two independently valid lower bounds without unproven additive terms:
+    - lb_held_karp: Held-Karp k-forest Lagrangian dual over symmetric integer distances.
+    - lb_radial: Haimovich-Rinnooy Kan capacitated radial bound adjusted for EUC_2D rounding
+      (computed when Euclidean node coordinates are supplied).
+    """
+    lb_held_karp = compute_held_karp_k_forest_lb(
+        depot_idx=depot_idx,
+        demands=demands,
+        capacity=capacity,
+        dist=dist,
+        fixed_vehicles=fixed_vehicles,
+        upper_bound_hint=upper_bound_hint,
+        max_iters=max_iters,
+    )
+    lb_radial = (
+        compute_radial_capacity_lb(
+            depot_idx=depot_idx,
+            demands=demands,
+            capacity=capacity,
+            nodes=nodes,
+            fixed_vehicles=fixed_vehicles,
+        )
+        if nodes is not None and len(nodes) == len(demands)
+        else 0
+    )
+    return max(lb_held_karp, lb_radial)
 
 
 def construct_clarke_wright(
@@ -927,6 +1011,9 @@ def run_optiguard_alns_mip(
     target_vehicles: int,
     held_karp_lb: int,
     time_limit_ms: int = 3000,
+    seed: int | None = None,
+    max_budget_ms: int | None = 1400,
+    stop_on_bks: bool = True,
 ) -> tuple[list[list[int]] | None, MetaheuristicProfile]:
     """Run OptiGuard's Hybrid Clarke-Wright + Granular VND + ALNS + Set-Partitioning MILP."""
     t0 = time.perf_counter()
@@ -934,16 +1021,25 @@ def run_optiguard_alns_mip(
     customers = [i for i in range(n) if i != depot_idx]
     n_c = len(customers)
 
-    # Cap active ALNS wall-clock so CI stays fast while exploring hundreds of elite neighborhoods
-    alns_budget_ms = min(max(250, time_limit_ms), 1400)
+    # Cap active ALNS wall-clock when max_budget_ms is set (default 1400 ms keeps CI fast)
+    alns_budget_ms = max(250, time_limit_ms)
+    if max_budget_ms is not None:
+        alns_budget_ms = min(alns_budget_ms, max_budget_ms)
     mip_reserve_ms = min(400, max(120, int(alns_budget_ms * 0.25)))
     search_deadline_s = t0 + (alns_budget_ms - mip_reserve_ms) / 1000.0
 
-    seed_val = (
-        n * 1_000_003
-        + instance.capacity * 9_973
-        + sum((idx + 1) * demands[idx] for idx in range(n))
-    )
+    if seed is None:
+        seed_val = (
+            n * 1_000_003
+            + instance.capacity * 9_973
+            + sum((idx + 1) * demands[idx] for idx in range(n))
+        )
+    else:
+        seed_val = (
+            int(seed) * 0x9E3779B97F4A7C15
+            + n * 1_000_003
+            + instance.capacity * 9_973
+        )
     rng = _DeterministicRng(seed_val)
 
     # Precompute K-nearest granular neighbor lists
@@ -1030,13 +1126,17 @@ def run_optiguard_alns_mip(
     curr_routes = [list(r) for r in best_routes]
     curr_cost = best_cost
     iterations = 0
-    bks_target = instance.bks.cost if instance.bks is not None else held_karp_lb
+    stop_target = (
+        instance.bks.cost
+        if (stop_on_bks and instance.bks is not None)
+        else held_karp_lb
+    )
 
     min_rem = max(3, int(round(0.10 * n_c)))
     max_rem = max(min_rem + 2, min(32, int(round(0.30 * n_c))))
 
     while time.perf_counter() < search_deadline_s:
-        if best_cost <= bks_target:
+        if best_cost <= stop_target:
             break
         iterations += 1
         d_idx = rng.choice_weighted(w_destroy)
@@ -1148,7 +1248,7 @@ def run_optiguard_alns_mip(
 
     # Phase 3: Exact Set-Partitioning MILP recombination over elite route pool
     mip_improved = False
-    if best_cost > bks_target:
+    if best_cost > stop_target:
         mip_routes = _solve_set_partitioning_mip(
             route_pool,
             best_routes,

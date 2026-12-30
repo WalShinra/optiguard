@@ -167,4 +167,53 @@ describe("Client-side Pre-Solve Data Gate and Browser Solver", () => {
     assert.ok(report.findings.some((f) => f.code === "OPSD_NEGATIVE_LOAD"));
     assert.equal(parseOpsdJson(sampleJson).region, "FR");
   });
+
+  it("checks thermal capacity against net load (gross load minus solar and wind)", () => {
+    const feasibleNetLoad = parseOpsdJson(
+      JSON.stringify({
+        name: "net_load_feasible",
+        region: "DE_LU",
+        system: {
+          installed_thermal_capacity_mw: 50000,
+          battery_capacity_mwh: 8000,
+          battery_max_power_mw: 2000,
+          battery_efficiency: 0.9,
+          battery_initial_soc_mwh: 4000,
+        },
+        records: [
+          {
+            timestamp: "2020-06-08T11:00:00Z",
+            load_mw: 62000,
+            solar_mw: 12000,
+            wind_mw: 8000,
+            price_eur_mwh: 25,
+          },
+          {
+            timestamp: "2020-06-08T12:00:00Z",
+            load_mw: 65000,
+            solar_mw: 15000,
+            wind_mw: 5000,
+            price_eur_mwh: 28,
+          },
+        ],
+      })
+    );
+    const passReport = auditGateInstance(feasibleNetLoad);
+    assert.equal(passReport.status, "PASS");
+    assert.equal(passReport.error_count, 0);
+    assert.equal(passReport.summary.peak_load_mw, 65000);
+    assert.equal(passReport.summary.peak_net_load_mw, 45000);
+
+    const infeasibleNetLoad: OpsdGateInstance = {
+      ...feasibleNetLoad,
+      name: "net_load_infeasible",
+      system: {
+        ...feasibleNetLoad.system,
+        installed_thermal_capacity_mw: 40000,
+      },
+    };
+    const failReport = auditGateInstance(infeasibleNetLoad);
+    assert.equal(failReport.status, "FAIL");
+    assert.ok(failReport.findings.some((f) => f.code === "OPSD_CAPACITY_EXCEEDED"));
+  });
 });

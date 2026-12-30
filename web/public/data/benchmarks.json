@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T22:19:37+00:00",
+  "generated_at": "2026-12-30T13:01:18+00:00",
   "opsd": {
     "summary": [
       {
@@ -15,14 +15,19 @@
         "savings_eur": 790936.36,
         "savings_pct": 0.493,
         "vopi_eur": 94155.23,
-        "greedy_time_ms": 1.981,
-        "quantile_time_ms": 58.926,
-        "rolling_mpc_time_ms": 29.427,
-        "ortools_time_ms": 33.164,
+        "greedy_time_ms": 1.956,
+        "quantile_time_ms": 47.899,
+        "rolling_mpc_time_ms": 32.608,
+        "ortools_time_ms": 28.431,
         "battery_cycles": 10.614,
         "solver_backend": "GLOP",
+        "cbc_status": null,
+        "glop_status": "OPTIMAL",
+        "lp_kkt_gap_eur": 3e-08,
         "duality_gap_eur": 3e-08,
-        "kkt_certified": true
+        "kkt_certified": true,
+        "kkt_scope": "global_convex_lp",
+        "milp_globally_optimal": null
       },
       {
         "instance": "de_lu_winter_2020",
@@ -37,14 +42,19 @@
         "savings_eur": 1072469.14,
         "savings_pct": 0.518,
         "vopi_eur": 192137.18,
-        "greedy_time_ms": 2.931,
-        "quantile_time_ms": 33.568,
-        "rolling_mpc_time_ms": 30.715,
-        "ortools_time_ms": 29.773,
+        "greedy_time_ms": 2.177,
+        "quantile_time_ms": 32.728,
+        "rolling_mpc_time_ms": 35.092,
+        "ortools_time_ms": 29.295,
         "battery_cycles": 9.145,
         "solver_backend": "GLOP",
+        "cbc_status": null,
+        "glop_status": "OPTIMAL",
+        "lp_kkt_gap_eur": 3e-08,
         "duality_gap_eur": 3e-08,
-        "kkt_certified": true
+        "kkt_certified": true,
+        "kkt_scope": "global_convex_lp",
+        "milp_globally_optimal": null
       },
       {
         "instance": "de_lu_spring_neg_2020",
@@ -59,14 +69,19 @@
         "savings_eur": 2468226.68,
         "savings_pct": 3.054,
         "vopi_eur": 26002.37,
-        "greedy_time_ms": 2.66,
-        "quantile_time_ms": 30.197,
-        "rolling_mpc_time_ms": 174.375,
-        "ortools_time_ms": 303.738,
+        "greedy_time_ms": 1.99,
+        "quantile_time_ms": 36.6,
+        "rolling_mpc_time_ms": 164.878,
+        "ortools_time_ms": 306.767,
         "battery_cycles": 12.189,
         "solver_backend": "CBC+GLOP",
+        "cbc_status": "OPTIMAL",
+        "glop_status": "OPTIMAL",
+        "lp_kkt_gap_eur": 1e-08,
         "duality_gap_eur": 1e-08,
-        "kkt_certified": true
+        "kkt_certified": true,
+        "kkt_scope": "fixed_binary_lp_subproblem",
+        "milp_globally_optimal": true
       },
       {
         "instance": "dk_1_summer_2020",
@@ -81,14 +96,19 @@
         "savings_eur": 56912.76,
         "savings_pct": 1.097,
         "vopi_eur": 4743.63,
-        "greedy_time_ms": 2.38,
-        "quantile_time_ms": 30.69,
-        "rolling_mpc_time_ms": 26.298,
-        "ortools_time_ms": 24.453,
+        "greedy_time_ms": 1.987,
+        "quantile_time_ms": 30.36,
+        "rolling_mpc_time_ms": 27.104,
+        "ortools_time_ms": 23.874,
         "battery_cycles": 10.116,
         "solver_backend": "GLOP",
+        "cbc_status": null,
+        "glop_status": "OPTIMAL",
+        "lp_kkt_gap_eur": 0.0,
         "duality_gap_eur": 0.0,
-        "kkt_certified": true
+        "kkt_certified": true,
+        "kkt_scope": "global_convex_lp",
+        "milp_globally_optimal": null
       },
       {
         "instance": "de_lu_raw_issues",
@@ -109,8 +129,13 @@
         "ortools_time_ms": 0.0,
         "battery_cycles": null,
         "solver_backend": null,
+        "cbc_status": null,
+        "glop_status": null,
+        "lp_kkt_gap_eur": null,
         "duality_gap_eur": null,
-        "kkt_certified": null
+        "kkt_certified": null,
+        "kkt_scope": null,
+        "milp_globally_optimal": null
       }
     ],
     "drift": {
@@ -129,7 +154,13 @@
         "wasserstein_1": 12168.9524,
         "normalized_shape_w1": 0.0252,
         "ks_statistic": 0.4464,
-        "ks_p_value": 0.0,
+        "ks_p_value": 1e-06,
+        "ks_p_value_formatted": "< 1e-6",
+        "ks_block_bootstrap_p_value": 0.016983,
+        "ks_block_bootstrap_p_value_formatted": "0.0170",
+        "ks_block_size_hours": 24,
+        "ks_bootstrap_replicates": 1000,
+        "autocorrelation_caveat": "Hourly OPSD observations exhibit diurnal and serial autocorrelation; classic IID KS p-values are anti-conservative. Use ks_block_bootstrap_p_value (24-hour block bootstrap) for time-series inference.",
         "jensen_shannon_div": 0.3658,
         "missing_rate_baseline": 0.0,
         "missing_rate_target": 0.0,
@@ -152,9 +183,9 @@
         "objective_baseline": 159598917.65,
         "objective_target": 206043841.77,
         "objective_delta_pct": 29.1,
-        "solve_time_ms_baseline": 33.164,
-        "solve_time_ms_target": 29.773,
-        "solve_time_delta_pct": -10.22,
+        "solve_time_ms_baseline": 28.431,
+        "solve_time_ms_target": 29.295,
+        "solve_time_delta_pct": 3.04,
         "utilization_baseline_pct": 39.92,
         "utilization_target_pct": 41.12,
         "utilization_delta_pct_pts": 1.2,
@@ -164,7 +195,7 @@
       },
       "alerts": [
         "High demand distribution shift (PSI=3.325 >= 0.25).",
-        "Two-sample KS test rejects distribution equality (D=0.446, p=0.0000).",
+        "Two-sample KS test rejects distribution equality (D=0.446, 24h block-bootstrap p=0.0170, IID p < 1e-6).",
         "Mean demand shifted by +25.01%.",
         "Renewable generation share shifted by +12.24 pct pts.",
         "Optimal cost shifted by +29.10%."
@@ -186,7 +217,13 @@
         "wasserstein_1": 46422.7752,
         "normalized_shape_w1": 0.023,
         "ks_statistic": 1.0,
-        "ks_p_value": 0.0,
+        "ks_p_value": 1e-06,
+        "ks_p_value_formatted": "< 1e-6",
+        "ks_block_bootstrap_p_value": 0.000999,
+        "ks_block_bootstrap_p_value_formatted": "< 1e-3",
+        "ks_block_size_hours": 24,
+        "ks_bootstrap_replicates": 1000,
+        "autocorrelation_caveat": "Hourly OPSD observations exhibit diurnal and serial autocorrelation; classic IID KS p-values are anti-conservative. Use ks_block_bootstrap_p_value (24-hour block bootstrap) for time-series inference.",
         "jensen_shannon_div": 1.0,
         "missing_rate_baseline": 0.0,
         "missing_rate_target": 0.0,
@@ -209,9 +246,9 @@
         "objective_baseline": 159598917.65,
         "objective_target": 5131233.72,
         "objective_delta_pct": -96.78,
-        "solve_time_ms_baseline": 33.164,
-        "solve_time_ms_target": 24.453,
-        "solve_time_delta_pct": -26.27,
+        "solve_time_ms_baseline": 28.431,
+        "solve_time_ms_target": 23.874,
+        "solve_time_delta_pct": -16.03,
         "utilization_baseline_pct": 39.92,
         "utilization_target_pct": 23.95,
         "utilization_delta_pct_pts": -15.97,
@@ -221,7 +258,7 @@
       },
       "alerts": [
         "High demand distribution shift (PSI=12.406 >= 0.25).",
-        "Two-sample KS test rejects distribution equality (D=1.000, p=0.0000).",
+        "Two-sample KS test rejects distribution equality (D=1.000, 24h block-bootstrap p < 1e-3, IID p < 1e-6).",
         "Mean demand shifted by -95.40%.",
         "Renewable generation share shifted by +29.63 pct pts.",
         "Optimal cost shifted by -96.78%."
@@ -240,17 +277,17 @@
         "bks_cost": 784,
         "greedy_cost": 1145.0,
         "greedy_gap_pct": 46.046,
-        "greedy_time_ms": 0.193,
+        "greedy_time_ms": 0.182,
         "local_search_cost": 969.0,
         "local_search_gap_pct": 23.597,
-        "local_search_time_ms": 1.922,
+        "local_search_time_ms": 1.321,
         "ortools_cost": 784.0,
         "ortools_gap_pct": 0.0,
-        "ortools_time_ms": 3005.256,
+        "ortools_time_ms": 3004.93,
         "alns_mip_cost": 784.0,
         "alns_mip_gap_pct": 0.0,
-        "alns_mip_time_ms": 742.393,
-        "best_metaheuristic": "GUIDED_LOCAL_SEARCH",
+        "alns_mip_time_ms": 698.878,
+        "best_metaheuristic": "OPTIGUARD_ALNS_MIP",
         "best_ortools_metaheuristic": "GUIDED_LOCAL_SEARCH"
       },
       {
@@ -263,16 +300,16 @@
         "bks_cost": 944,
         "greedy_cost": 1485.0,
         "greedy_gap_pct": 57.309,
-        "greedy_time_ms": 0.322,
+        "greedy_time_ms": 0.317,
         "local_search_cost": 1073.0,
         "local_search_gap_pct": 13.665,
-        "local_search_time_ms": 4.496,
+        "local_search_time_ms": 4.401,
         "ortools_cost": 970.0,
         "ortools_gap_pct": 2.754,
-        "ortools_time_ms": 3000.523,
+        "ortools_time_ms": 3000.991,
         "alns_mip_cost": 968.0,
         "alns_mip_gap_pct": 2.542,
-        "alns_mip_time_ms": 1075.326,
+        "alns_mip_time_ms": 1073.281,
         "best_metaheuristic": "OPTIGUARD_ALNS_MIP",
         "best_ortools_metaheuristic": "SIMULATED_ANNEALING"
       },
@@ -286,16 +323,16 @@
         "bks_cost": 1354,
         "greedy_cost": 1837.0,
         "greedy_gap_pct": 35.672,
-        "greedy_time_ms": 0.631,
+        "greedy_time_ms": 0.517,
         "local_search_cost": 1539.0,
         "local_search_gap_pct": 13.663,
-        "local_search_time_ms": 7.653,
+        "local_search_time_ms": 7.598,
         "ortools_cost": 1462.0,
         "ortools_gap_pct": 7.976,
-        "ortools_time_ms": 3000.031,
+        "ortools_time_ms": 2999.963,
         "alns_mip_cost": 1358.0,
         "alns_mip_gap_pct": 0.295,
-        "alns_mip_time_ms": 1212.801,
+        "alns_mip_time_ms": 1206.158,
         "best_metaheuristic": "OPTIGUARD_ALNS_MIP",
         "best_ortools_metaheuristic": "TABU_SEARCH"
       },
@@ -309,16 +346,16 @@
         "bks_cost": 27591,
         "greedy_cost": 41944.0,
         "greedy_gap_pct": 52.021,
-        "greedy_time_ms": 1.842,
+        "greedy_time_ms": 1.375,
         "local_search_cost": 31377.0,
         "local_search_gap_pct": 13.722,
-        "local_search_time_ms": 25.258,
+        "local_search_time_ms": 18.178,
         "ortools_cost": 29768.0,
         "ortools_gap_pct": 7.89,
-        "ortools_time_ms": 3000.971,
-        "alns_mip_cost": 28154.0,
-        "alns_mip_gap_pct": 2.041,
-        "alns_mip_time_ms": 1446.727,
+        "ortools_time_ms": 3000.649,
+        "alns_mip_cost": 27630.0,
+        "alns_mip_gap_pct": 0.141,
+        "alns_mip_time_ms": 1113.005,
         "best_metaheuristic": "OPTIGUARD_ALNS_MIP",
         "best_ortools_metaheuristic": "GUIDED_LOCAL_SEARCH"
       },
@@ -332,16 +369,16 @@
         "bks_cost": 12747,
         "greedy_cost": 19330.0,
         "greedy_gap_pct": 51.644,
-        "greedy_time_ms": 2.02,
+        "greedy_time_ms": 1.99,
         "local_search_cost": 14851.0,
         "local_search_gap_pct": 16.506,
-        "local_search_time_ms": 164.435,
-        "ortools_cost": 13334.0,
-        "ortools_gap_pct": 4.605,
-        "ortools_time_ms": 2999.642,
-        "alns_mip_cost": 13095.0,
-        "alns_mip_gap_pct": 2.73,
-        "alns_mip_time_ms": 1253.286,
+        "local_search_time_ms": 125.516,
+        "ortools_cost": 13321.0,
+        "ortools_gap_pct": 4.503,
+        "ortools_time_ms": 3000.848,
+        "alns_mip_cost": 12958.0,
+        "alns_mip_gap_pct": 1.655,
+        "alns_mip_time_ms": 1128.37,
         "best_metaheuristic": "OPTIGUARD_ALNS_MIP",
         "best_ortools_metaheuristic": "SIMULATED_ANNEALING"
       }
@@ -352,7 +389,7 @@
         "bks_cost": 784.0,
         "held_karp_lb": 564.0,
         "time_limit_ms": 3000,
-        "best_metaheuristic": "GUIDED_LOCAL_SEARCH",
+        "best_metaheuristic": "OPTIGUARD_ALNS_MIP",
         "best_ortools_metaheuristic": "GUIDED_LOCAL_SEARCH",
         "metaheuristics": {
           "GUIDED_LOCAL_SEARCH": {
@@ -362,84 +399,84 @@
             "final_cost": 784.0,
             "gap_to_bks_pct": 0.0,
             "gap_to_lb_pct": 39.007,
-            "runtime_ms": 3005.256,
+            "runtime_ms": 3004.93,
             "vehicles_used": 5,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 15.03,
+                "elapsed_ms": 14.1,
                 "cost": 904.0
               },
               {
-                "elapsed_ms": 15.55,
+                "elapsed_ms": 14.54,
                 "cost": 903.0
               },
               {
-                "elapsed_ms": 18.57,
+                "elapsed_ms": 17.01,
                 "cost": 900.0
               },
               {
-                "elapsed_ms": 22.0,
+                "elapsed_ms": 19.28,
                 "cost": 890.0
               },
               {
-                "elapsed_ms": 22.79,
+                "elapsed_ms": 20.03,
                 "cost": 880.0
               },
               {
-                "elapsed_ms": 24.34,
+                "elapsed_ms": 21.6,
                 "cost": 878.0
               },
               {
-                "elapsed_ms": 24.66,
+                "elapsed_ms": 21.86,
                 "cost": 875.0
               },
               {
-                "elapsed_ms": 41.09,
+                "elapsed_ms": 38.65,
                 "cost": 858.0
               },
               {
-                "elapsed_ms": 42.02,
+                "elapsed_ms": 39.6,
                 "cost": 841.0
               },
               {
-                "elapsed_ms": 47.15,
+                "elapsed_ms": 43.88,
                 "cost": 838.0
               },
               {
-                "elapsed_ms": 47.51,
+                "elapsed_ms": 44.13,
                 "cost": 837.0
               },
               {
-                "elapsed_ms": 49.29,
+                "elapsed_ms": 45.8,
                 "cost": 818.0
               },
               {
-                "elapsed_ms": 57.68,
+                "elapsed_ms": 53.57,
                 "cost": 817.0
               },
               {
-                "elapsed_ms": 65.55,
+                "elapsed_ms": 61.03,
                 "cost": 811.0
               },
               {
-                "elapsed_ms": 676.11,
+                "elapsed_ms": 689.22,
                 "cost": 810.0
               },
               {
-                "elapsed_ms": 681.1,
+                "elapsed_ms": 694.05,
                 "cost": 802.0
               },
               {
-                "elapsed_ms": 681.93,
+                "elapsed_ms": 694.84,
                 "cost": 786.0
               },
               {
-                "elapsed_ms": 689.27,
+                "elapsed_ms": 702.33,
                 "cost": 785.0
               },
               {
-                "elapsed_ms": 698.1,
+                "elapsed_ms": 711.23,
                 "cost": 784.0
               }
             ],
@@ -452,64 +489,64 @@
             "final_cost": 811.0,
             "gap_to_bks_pct": 3.444,
             "gap_to_lb_pct": 43.794,
-            "runtime_ms": 3000.603,
+            "runtime_ms": 3000.364,
             "vehicles_used": 5,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 9.06,
+                "elapsed_ms": 8.98,
                 "cost": 904.0
               },
               {
-                "elapsed_ms": 9.5,
+                "elapsed_ms": 9.31,
                 "cost": 903.0
               },
               {
-                "elapsed_ms": 12.14,
+                "elapsed_ms": 11.86,
                 "cost": 900.0
               },
               {
-                "elapsed_ms": 14.42,
+                "elapsed_ms": 14.15,
                 "cost": 890.0
               },
               {
-                "elapsed_ms": 15.19,
+                "elapsed_ms": 14.94,
                 "cost": 880.0
               },
               {
-                "elapsed_ms": 16.77,
+                "elapsed_ms": 16.47,
                 "cost": 878.0
               },
               {
-                "elapsed_ms": 17.04,
+                "elapsed_ms": 16.76,
                 "cost": 875.0
               },
               {
-                "elapsed_ms": 33.75,
+                "elapsed_ms": 33.29,
                 "cost": 858.0
               },
               {
-                "elapsed_ms": 34.65,
+                "elapsed_ms": 34.28,
                 "cost": 841.0
               },
               {
-                "elapsed_ms": 38.46,
+                "elapsed_ms": 38.2,
                 "cost": 822.0
               },
               {
-                "elapsed_ms": 38.91,
+                "elapsed_ms": 38.69,
                 "cost": 819.0
               },
               {
-                "elapsed_ms": 39.14,
+                "elapsed_ms": 38.93,
                 "cost": 818.0
               },
               {
-                "elapsed_ms": 46.83,
+                "elapsed_ms": 46.93,
                 "cost": 817.0
               },
               {
-                "elapsed_ms": 54.59,
+                "elapsed_ms": 54.37,
                 "cost": 811.0
               }
             ],
@@ -522,20 +559,20 @@
             "final_cost": 784.0,
             "gap_to_bks_pct": 0.0,
             "gap_to_lb_pct": 39.007,
-            "runtime_ms": 3000.01,
+            "runtime_ms": 3000.582,
             "vehicles_used": 5,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 9.36,
+                "elapsed_ms": 9.4,
                 "cost": 904.0
               },
               {
-                "elapsed_ms": 9.77,
+                "elapsed_ms": 9.72,
                 "cost": 903.0
               },
               {
-                "elapsed_ms": 12.24,
+                "elapsed_ms": 12.29,
                 "cost": 900.0
               },
               {
@@ -543,71 +580,71 @@
                 "cost": 890.0
               },
               {
-                "elapsed_ms": 15.22,
+                "elapsed_ms": 15.25,
                 "cost": 880.0
               },
               {
-                "elapsed_ms": 16.68,
+                "elapsed_ms": 16.61,
                 "cost": 878.0
               },
               {
-                "elapsed_ms": 16.99,
+                "elapsed_ms": 16.91,
                 "cost": 875.0
               },
               {
-                "elapsed_ms": 32.92,
+                "elapsed_ms": 33.0,
                 "cost": 858.0
               },
               {
-                "elapsed_ms": 33.88,
+                "elapsed_ms": 33.91,
                 "cost": 841.0
               },
               {
-                "elapsed_ms": 37.69,
+                "elapsed_ms": 38.0,
                 "cost": 822.0
               },
               {
-                "elapsed_ms": 38.11,
+                "elapsed_ms": 38.4,
                 "cost": 819.0
               },
               {
-                "elapsed_ms": 38.34,
+                "elapsed_ms": 38.61,
                 "cost": 818.0
               },
               {
-                "elapsed_ms": 46.1,
+                "elapsed_ms": 46.34,
                 "cost": 817.0
               },
               {
-                "elapsed_ms": 54.01,
+                "elapsed_ms": 53.51,
                 "cost": 811.0
               },
               {
-                "elapsed_ms": 1504.98,
+                "elapsed_ms": 1423.53,
                 "cost": 797.0
               },
               {
-                "elapsed_ms": 1505.5,
+                "elapsed_ms": 1424.11,
                 "cost": 796.0
               },
               {
-                "elapsed_ms": 1506.06,
+                "elapsed_ms": 1424.51,
                 "cost": 792.0
               },
               {
-                "elapsed_ms": 1507.61,
+                "elapsed_ms": 1426.11,
                 "cost": 790.0
               },
               {
-                "elapsed_ms": 1508.36,
+                "elapsed_ms": 1426.85,
                 "cost": 789.0
               },
               {
-                "elapsed_ms": 1509.12,
+                "elapsed_ms": 1427.63,
                 "cost": 786.0
               },
               {
-                "elapsed_ms": 1509.44,
+                "elapsed_ms": 1428.03,
                 "cost": 784.0
               }
             ],
@@ -620,20 +657,20 @@
             "final_cost": 784.0,
             "gap_to_bks_pct": 0.0,
             "gap_to_lb_pct": 39.007,
-            "runtime_ms": 742.393,
+            "runtime_ms": 698.878,
             "vehicles_used": 5,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 2.74,
+                "elapsed_ms": 2.54,
                 "cost": 827.0
               },
               {
-                "elapsed_ms": 667.6,
+                "elapsed_ms": 622.8,
                 "cost": 796.0
               },
               {
-                "elapsed_ms": 742.34,
+                "elapsed_ms": 698.83,
                 "cost": 784.0
               }
             ],
@@ -678,7 +715,7 @@
             "final_cost": 993.0,
             "gap_to_bks_pct": 5.191,
             "gap_to_lb_pct": 51.603,
-            "runtime_ms": 3000.507,
+            "runtime_ms": 3000.667,
             "vehicles_used": 6,
             "within_fleet_limit": true,
             "trajectory": [
@@ -687,59 +724,59 @@
                 "cost": 1090.0
               },
               {
-                "elapsed_ms": 27.49,
+                "elapsed_ms": 27.82,
                 "cost": 1086.0
               },
               {
-                "elapsed_ms": 46.25,
+                "elapsed_ms": 46.07,
                 "cost": 1080.0
               },
               {
-                "elapsed_ms": 48.0,
+                "elapsed_ms": 47.7,
                 "cost": 1077.0
               },
               {
-                "elapsed_ms": 87.93,
+                "elapsed_ms": 85.86,
                 "cost": 1075.0
               },
               {
-                "elapsed_ms": 966.01,
+                "elapsed_ms": 885.22,
                 "cost": 1073.0
               },
               {
-                "elapsed_ms": 1571.87,
+                "elapsed_ms": 1389.63,
                 "cost": 1072.0
               },
               {
-                "elapsed_ms": 1575.07,
+                "elapsed_ms": 1392.12,
                 "cost": 1030.0
               },
               {
-                "elapsed_ms": 1585.44,
+                "elapsed_ms": 1400.22,
                 "cost": 1028.0
               },
               {
-                "elapsed_ms": 1592.98,
+                "elapsed_ms": 1405.95,
                 "cost": 1027.0
               },
               {
-                "elapsed_ms": 1625.4,
+                "elapsed_ms": 1431.95,
                 "cost": 1024.0
               },
               {
-                "elapsed_ms": 1642.68,
+                "elapsed_ms": 1445.1,
                 "cost": 1023.0
               },
               {
-                "elapsed_ms": 1657.85,
+                "elapsed_ms": 1456.67,
                 "cost": 1021.0
               },
               {
-                "elapsed_ms": 1674.57,
+                "elapsed_ms": 1468.96,
                 "cost": 1007.0
               },
               {
-                "elapsed_ms": 2585.37,
+                "elapsed_ms": 2385.75,
                 "cost": 993.0
               }
             ],
@@ -752,36 +789,36 @@
             "final_cost": 970.0,
             "gap_to_bks_pct": 2.754,
             "gap_to_lb_pct": 48.092,
-            "runtime_ms": 3000.523,
+            "runtime_ms": 3000.991,
             "vehicles_used": 6,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 18.25,
+                "elapsed_ms": 28.41,
                 "cost": 1090.0
               },
               {
-                "elapsed_ms": 28.7,
+                "elapsed_ms": 39.21,
                 "cost": 1086.0
               },
               {
-                "elapsed_ms": 46.89,
+                "elapsed_ms": 58.53,
                 "cost": 1080.0
               },
               {
-                "elapsed_ms": 48.64,
+                "elapsed_ms": 60.23,
                 "cost": 1077.0
               },
               {
-                "elapsed_ms": 84.19,
+                "elapsed_ms": 94.73,
                 "cost": 1075.0
               },
               {
-                "elapsed_ms": 334.83,
+                "elapsed_ms": 358.25,
                 "cost": 977.0
               },
               {
-                "elapsed_ms": 341.66,
+                "elapsed_ms": 365.19,
                 "cost": 970.0
               }
             ],
@@ -794,28 +831,28 @@
             "final_cost": 1075.0,
             "gap_to_bks_pct": 13.877,
             "gap_to_lb_pct": 64.122,
-            "runtime_ms": 3000.504,
+            "runtime_ms": 2999.815,
             "vehicles_used": 6,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 18.15,
+                "elapsed_ms": 17.21,
                 "cost": 1090.0
               },
               {
-                "elapsed_ms": 28.46,
+                "elapsed_ms": 27.57,
                 "cost": 1086.0
               },
               {
-                "elapsed_ms": 46.33,
+                "elapsed_ms": 45.84,
                 "cost": 1080.0
               },
               {
-                "elapsed_ms": 47.98,
+                "elapsed_ms": 47.45,
                 "cost": 1077.0
               },
               {
-                "elapsed_ms": 83.05,
+                "elapsed_ms": 82.35,
                 "cost": 1075.0
               }
             ],
@@ -828,76 +865,76 @@
             "final_cost": 968.0,
             "gap_to_bks_pct": 2.542,
             "gap_to_lb_pct": 47.786,
-            "runtime_ms": 1075.326,
+            "runtime_ms": 1073.281,
             "vehicles_used": 6,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 13.13,
+                "elapsed_ms": 11.22,
                 "cost": 1364.0
               },
               {
-                "elapsed_ms": 73.19,
+                "elapsed_ms": 68.97,
                 "cost": 1225.0
               },
               {
-                "elapsed_ms": 79.53,
+                "elapsed_ms": 74.52,
                 "cost": 1220.0
               },
               {
-                "elapsed_ms": 84.98,
+                "elapsed_ms": 78.9,
                 "cost": 1071.0
               },
               {
-                "elapsed_ms": 117.58,
+                "elapsed_ms": 111.58,
                 "cost": 1049.0
               },
               {
-                "elapsed_ms": 156.09,
+                "elapsed_ms": 147.72,
                 "cost": 1045.0
               },
               {
-                "elapsed_ms": 217.19,
+                "elapsed_ms": 208.12,
                 "cost": 1028.0
               },
               {
-                "elapsed_ms": 260.58,
+                "elapsed_ms": 251.72,
                 "cost": 1021.0
               },
               {
-                "elapsed_ms": 313.03,
+                "elapsed_ms": 302.58,
                 "cost": 1004.0
               },
               {
-                "elapsed_ms": 386.35,
+                "elapsed_ms": 377.34,
                 "cost": 983.0
               },
               {
-                "elapsed_ms": 993.69,
+                "elapsed_ms": 985.49,
                 "cost": 968.0
               }
             ],
             "operator_stats": {
-              "iterations": 366,
+              "iterations": 368,
               "elite_route_pool_size": 128,
               "mip_recombined": false,
               "destroy_weights": {
                 "shaw": 3.132,
                 "worst_arc": 1.604,
-                "radial_zone": 4.678
+                "radial_zone": 4.714
               },
               "repair_weights": {
                 "regret_2": 3.619,
-                "regret_3_perturbed": 3.157
+                "regret_3_perturbed": 3.178
               },
               "destroy_calls": {
-                "shaw": 121,
+                "shaw": 122,
                 "worst_arc": 76,
-                "radial_zone": 169
+                "radial_zone": 170
               },
               "repair_calls": {
-                "regret_2": 167,
-                "regret_3_perturbed": 199
+                "regret_2": 168,
+                "regret_3_perturbed": 200
               }
             }
           }
@@ -918,40 +955,40 @@
             "final_cost": 1494.0,
             "gap_to_bks_pct": 10.34,
             "gap_to_lb_pct": 61.165,
-            "runtime_ms": 3004.643,
+            "runtime_ms": 3007.498,
             "vehicles_used": 9,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 28.49,
+                "elapsed_ms": 29.1,
                 "cost": 1562.0
               },
               {
-                "elapsed_ms": 31.73,
+                "elapsed_ms": 32.45,
                 "cost": 1557.0
               },
               {
-                "elapsed_ms": 35.44,
+                "elapsed_ms": 36.24,
                 "cost": 1548.0
               },
               {
-                "elapsed_ms": 37.81,
+                "elapsed_ms": 38.75,
                 "cost": 1546.0
               },
               {
-                "elapsed_ms": 47.43,
+                "elapsed_ms": 48.04,
                 "cost": 1545.0
               },
               {
-                "elapsed_ms": 50.23,
+                "elapsed_ms": 50.86,
                 "cost": 1535.0
               },
               {
-                "elapsed_ms": 50.91,
+                "elapsed_ms": 51.51,
                 "cost": 1532.0
               },
               {
-                "elapsed_ms": 65.9,
+                "elapsed_ms": 67.28,
                 "cost": 1494.0
               }
             ],
@@ -964,48 +1001,48 @@
             "final_cost": 1489.0,
             "gap_to_bks_pct": 9.97,
             "gap_to_lb_pct": 60.626,
-            "runtime_ms": 3000.05,
+            "runtime_ms": 3000.846,
             "vehicles_used": 9,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 29.25,
+                "elapsed_ms": 29.73,
                 "cost": 1562.0
               },
               {
-                "elapsed_ms": 32.31,
+                "elapsed_ms": 33.03,
                 "cost": 1557.0
               },
               {
-                "elapsed_ms": 35.97,
+                "elapsed_ms": 36.81,
                 "cost": 1548.0
               },
               {
-                "elapsed_ms": 38.47,
+                "elapsed_ms": 39.17,
                 "cost": 1546.0
               },
               {
-                "elapsed_ms": 55.4,
+                "elapsed_ms": 48.28,
                 "cost": 1545.0
               },
               {
-                "elapsed_ms": 61.94,
+                "elapsed_ms": 50.91,
                 "cost": 1535.0
               },
               {
-                "elapsed_ms": 63.73,
+                "elapsed_ms": 51.5,
                 "cost": 1532.0
               },
               {
-                "elapsed_ms": 83.5,
+                "elapsed_ms": 66.69,
                 "cost": 1494.0
               },
               {
-                "elapsed_ms": 359.12,
+                "elapsed_ms": 314.91,
                 "cost": 1493.0
               },
               {
-                "elapsed_ms": 398.94,
+                "elapsed_ms": 351.34,
                 "cost": 1489.0
               }
             ],
@@ -1018,68 +1055,68 @@
             "final_cost": 1462.0,
             "gap_to_bks_pct": 7.976,
             "gap_to_lb_pct": 57.713,
-            "runtime_ms": 3000.031,
+            "runtime_ms": 2999.963,
             "vehicles_used": 9,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 32.81,
+                "elapsed_ms": 30.77,
                 "cost": 1562.0
               },
               {
-                "elapsed_ms": 36.27,
+                "elapsed_ms": 34.17,
                 "cost": 1557.0
               },
               {
-                "elapsed_ms": 40.16,
+                "elapsed_ms": 37.87,
                 "cost": 1548.0
               },
               {
-                "elapsed_ms": 42.9,
+                "elapsed_ms": 40.33,
                 "cost": 1546.0
               },
               {
-                "elapsed_ms": 51.67,
+                "elapsed_ms": 49.39,
                 "cost": 1545.0
               },
               {
-                "elapsed_ms": 54.7,
+                "elapsed_ms": 52.19,
                 "cost": 1535.0
               },
               {
-                "elapsed_ms": 55.6,
+                "elapsed_ms": 52.89,
                 "cost": 1532.0
               },
               {
-                "elapsed_ms": 70.38,
+                "elapsed_ms": 67.99,
                 "cost": 1494.0
               },
               {
-                "elapsed_ms": 1845.66,
+                "elapsed_ms": 1828.09,
                 "cost": 1491.0
               },
               {
-                "elapsed_ms": 1847.1,
+                "elapsed_ms": 1829.59,
                 "cost": 1486.0
               },
               {
-                "elapsed_ms": 1851.58,
+                "elapsed_ms": 1834.19,
                 "cost": 1481.0
               },
               {
-                "elapsed_ms": 1852.18,
+                "elapsed_ms": 1834.77,
                 "cost": 1474.0
               },
               {
-                "elapsed_ms": 1873.46,
+                "elapsed_ms": 1855.97,
                 "cost": 1472.0
               },
               {
-                "elapsed_ms": 1874.35,
+                "elapsed_ms": 1856.79,
                 "cost": 1465.0
               },
               {
-                "elapsed_ms": 1905.65,
+                "elapsed_ms": 1884.47,
                 "cost": 1462.0
               }
             ],
@@ -1092,44 +1129,44 @@
             "final_cost": 1358.0,
             "gap_to_bks_pct": 0.295,
             "gap_to_lb_pct": 46.494,
-            "runtime_ms": 1212.801,
+            "runtime_ms": 1206.158,
             "vehicles_used": 9,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 6.74,
+                "elapsed_ms": 6.6,
                 "cost": 1406.0
               },
               {
-                "elapsed_ms": 13.61,
+                "elapsed_ms": 11.56,
                 "cost": 1396.0
               },
               {
-                "elapsed_ms": 30.23,
+                "elapsed_ms": 25.93,
                 "cost": 1395.0
               },
               {
-                "elapsed_ms": 42.1,
+                "elapsed_ms": 39.36,
                 "cost": 1392.0
               },
               {
-                "elapsed_ms": 89.45,
+                "elapsed_ms": 82.2,
                 "cost": 1373.0
               },
               {
-                "elapsed_ms": 204.83,
+                "elapsed_ms": 196.18,
                 "cost": 1370.0
               },
               {
-                "elapsed_ms": 556.1,
+                "elapsed_ms": 559.04,
                 "cost": 1368.0
               },
               {
-                "elapsed_ms": 572.77,
+                "elapsed_ms": 575.3,
                 "cost": 1365.0
               },
               {
-                "elapsed_ms": 1212.73,
+                "elapsed_ms": 1206.11,
                 "cost": 1358.0
               }
             ],
@@ -1174,448 +1211,448 @@
             "final_cost": 29768.0,
             "gap_to_bks_pct": 7.89,
             "gap_to_lb_pct": 34.88,
-            "runtime_ms": 3000.971,
+            "runtime_ms": 3000.649,
             "vehicles_used": 26,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 31.06,
+                "elapsed_ms": 34.72,
                 "cost": 41520.0
               },
               {
-                "elapsed_ms": 36.0,
+                "elapsed_ms": 40.51,
                 "cost": 41490.0
               },
               {
-                "elapsed_ms": 41.41,
+                "elapsed_ms": 46.52,
                 "cost": 41442.0
               },
               {
-                "elapsed_ms": 49.29,
+                "elapsed_ms": 55.46,
                 "cost": 40999.0
               },
               {
-                "elapsed_ms": 54.41,
+                "elapsed_ms": 60.82,
                 "cost": 40754.0
               },
               {
-                "elapsed_ms": 58.39,
+                "elapsed_ms": 64.91,
                 "cost": 40729.0
               },
               {
-                "elapsed_ms": 61.28,
+                "elapsed_ms": 67.79,
                 "cost": 40442.0
               },
               {
-                "elapsed_ms": 66.8,
+                "elapsed_ms": 73.24,
                 "cost": 40427.0
               },
               {
-                "elapsed_ms": 69.79,
+                "elapsed_ms": 76.24,
                 "cost": 40406.0
               },
               {
-                "elapsed_ms": 73.45,
+                "elapsed_ms": 79.79,
                 "cost": 40106.0
               },
               {
-                "elapsed_ms": 78.23,
+                "elapsed_ms": 84.44,
                 "cost": 40090.0
               },
               {
-                "elapsed_ms": 78.88,
+                "elapsed_ms": 84.98,
                 "cost": 40074.0
               },
               {
-                "elapsed_ms": 81.79,
+                "elapsed_ms": 88.56,
                 "cost": 39663.0
               },
               {
-                "elapsed_ms": 84.65,
+                "elapsed_ms": 91.82,
                 "cost": 39227.0
               },
               {
-                "elapsed_ms": 85.67,
+                "elapsed_ms": 92.95,
                 "cost": 38748.0
               },
               {
-                "elapsed_ms": 89.78,
+                "elapsed_ms": 98.61,
                 "cost": 38725.0
               },
               {
-                "elapsed_ms": 96.1,
+                "elapsed_ms": 106.32,
                 "cost": 38724.0
               },
               {
-                "elapsed_ms": 99.54,
+                "elapsed_ms": 109.62,
                 "cost": 38707.0
               },
               {
-                "elapsed_ms": 101.18,
+                "elapsed_ms": 111.2,
                 "cost": 38305.0
               },
               {
-                "elapsed_ms": 105.08,
+                "elapsed_ms": 114.75,
                 "cost": 38049.0
               },
               {
-                "elapsed_ms": 108.58,
+                "elapsed_ms": 117.93,
                 "cost": 37679.0
               },
               {
-                "elapsed_ms": 110.72,
+                "elapsed_ms": 120.01,
                 "cost": 37671.0
               },
               {
-                "elapsed_ms": 112.38,
+                "elapsed_ms": 122.46,
                 "cost": 37670.0
               },
               {
-                "elapsed_ms": 114.33,
+                "elapsed_ms": 124.33,
                 "cost": 37537.0
               },
               {
-                "elapsed_ms": 115.99,
+                "elapsed_ms": 126.02,
                 "cost": 36991.0
               },
               {
-                "elapsed_ms": 117.99,
+                "elapsed_ms": 128.11,
                 "cost": 36990.0
               },
               {
-                "elapsed_ms": 119.92,
+                "elapsed_ms": 129.65,
                 "cost": 36947.0
               },
               {
-                "elapsed_ms": 121.63,
+                "elapsed_ms": 131.43,
                 "cost": 36924.0
               },
               {
-                "elapsed_ms": 122.26,
+                "elapsed_ms": 132.06,
                 "cost": 36757.0
               },
               {
-                "elapsed_ms": 122.91,
+                "elapsed_ms": 132.71,
                 "cost": 36689.0
               },
               {
-                "elapsed_ms": 126.9,
+                "elapsed_ms": 136.75,
                 "cost": 36148.0
               },
               {
-                "elapsed_ms": 132.66,
+                "elapsed_ms": 142.52,
                 "cost": 35551.0
               },
               {
-                "elapsed_ms": 133.34,
+                "elapsed_ms": 143.1,
                 "cost": 35075.0
               },
               {
-                "elapsed_ms": 133.9,
+                "elapsed_ms": 144.05,
                 "cost": 34875.0
               },
               {
-                "elapsed_ms": 134.51,
+                "elapsed_ms": 144.7,
                 "cost": 34862.0
               },
               {
-                "elapsed_ms": 135.05,
+                "elapsed_ms": 145.34,
                 "cost": 34826.0
               },
               {
-                "elapsed_ms": 136.08,
+                "elapsed_ms": 146.73,
                 "cost": 34612.0
               },
               {
-                "elapsed_ms": 137.19,
+                "elapsed_ms": 147.87,
                 "cost": 34458.0
               },
               {
-                "elapsed_ms": 140.07,
+                "elapsed_ms": 150.6,
                 "cost": 34301.0
               },
               {
-                "elapsed_ms": 143.27,
+                "elapsed_ms": 153.75,
                 "cost": 33817.0
               },
               {
-                "elapsed_ms": 144.06,
+                "elapsed_ms": 154.64,
                 "cost": 33707.0
               },
               {
-                "elapsed_ms": 147.81,
+                "elapsed_ms": 158.54,
                 "cost": 33643.0
               },
               {
-                "elapsed_ms": 152.51,
+                "elapsed_ms": 163.24,
                 "cost": 33617.0
               },
               {
-                "elapsed_ms": 153.22,
+                "elapsed_ms": 163.85,
                 "cost": 33595.0
               },
               {
-                "elapsed_ms": 153.92,
+                "elapsed_ms": 164.49,
                 "cost": 33544.0
               },
               {
-                "elapsed_ms": 154.87,
+                "elapsed_ms": 165.45,
                 "cost": 33514.0
               },
               {
-                "elapsed_ms": 155.37,
+                "elapsed_ms": 165.96,
                 "cost": 33423.0
               },
               {
-                "elapsed_ms": 159.11,
+                "elapsed_ms": 169.76,
                 "cost": 33422.0
               },
               {
-                "elapsed_ms": 160.4,
+                "elapsed_ms": 171.19,
                 "cost": 33420.0
               },
               {
-                "elapsed_ms": 161.92,
+                "elapsed_ms": 172.63,
                 "cost": 33257.0
               },
               {
-                "elapsed_ms": 165.53,
+                "elapsed_ms": 176.4,
                 "cost": 33212.0
               },
               {
-                "elapsed_ms": 167.59,
+                "elapsed_ms": 178.54,
                 "cost": 33104.0
               },
               {
-                "elapsed_ms": 174.06,
+                "elapsed_ms": 185.33,
                 "cost": 33035.0
               },
               {
-                "elapsed_ms": 176.24,
+                "elapsed_ms": 187.62,
                 "cost": 33031.0
               },
               {
-                "elapsed_ms": 181.18,
+                "elapsed_ms": 192.54,
                 "cost": 33018.0
               },
               {
-                "elapsed_ms": 184.69,
+                "elapsed_ms": 196.17,
                 "cost": 32887.0
               },
               {
-                "elapsed_ms": 185.53,
+                "elapsed_ms": 196.88,
                 "cost": 32819.0
               },
               {
-                "elapsed_ms": 196.8,
+                "elapsed_ms": 208.26,
                 "cost": 32802.0
               },
               {
-                "elapsed_ms": 197.83,
+                "elapsed_ms": 208.97,
                 "cost": 32748.0
               },
               {
-                "elapsed_ms": 204.02,
+                "elapsed_ms": 214.92,
                 "cost": 32729.0
               },
               {
-                "elapsed_ms": 230.41,
+                "elapsed_ms": 270.56,
                 "cost": 32390.0
               },
               {
-                "elapsed_ms": 231.23,
+                "elapsed_ms": 271.46,
                 "cost": 32382.0
               },
               {
-                "elapsed_ms": 232.8,
+                "elapsed_ms": 273.65,
                 "cost": 32178.0
               },
               {
-                "elapsed_ms": 239.83,
+                "elapsed_ms": 285.42,
                 "cost": 31962.0
               },
               {
-                "elapsed_ms": 242.0,
+                "elapsed_ms": 288.67,
                 "cost": 31948.0
               },
               {
-                "elapsed_ms": 244.62,
+                "elapsed_ms": 292.31,
                 "cost": 31929.0
               },
               {
-                "elapsed_ms": 250.06,
+                "elapsed_ms": 299.31,
                 "cost": 31835.0
               },
               {
-                "elapsed_ms": 261.78,
+                "elapsed_ms": 317.71,
                 "cost": 31695.0
               },
               {
-                "elapsed_ms": 263.26,
+                "elapsed_ms": 320.56,
                 "cost": 31671.0
               },
               {
-                "elapsed_ms": 263.89,
+                "elapsed_ms": 321.64,
                 "cost": 31616.0
               },
               {
-                "elapsed_ms": 267.56,
+                "elapsed_ms": 326.63,
                 "cost": 31590.0
               },
               {
-                "elapsed_ms": 277.3,
+                "elapsed_ms": 338.08,
                 "cost": 31520.0
               },
               {
-                "elapsed_ms": 286.88,
+                "elapsed_ms": 350.47,
                 "cost": 31517.0
               },
               {
-                "elapsed_ms": 296.22,
+                "elapsed_ms": 363.43,
                 "cost": 31390.0
               },
               {
-                "elapsed_ms": 297.31,
+                "elapsed_ms": 364.29,
                 "cost": 31345.0
               },
               {
-                "elapsed_ms": 368.65,
+                "elapsed_ms": 449.51,
                 "cost": 31331.0
               },
               {
-                "elapsed_ms": 370.04,
+                "elapsed_ms": 450.64,
                 "cost": 31234.0
               },
               {
-                "elapsed_ms": 370.87,
+                "elapsed_ms": 451.45,
                 "cost": 31129.0
               },
               {
-                "elapsed_ms": 408.4,
+                "elapsed_ms": 487.78,
                 "cost": 31095.0
               },
               {
-                "elapsed_ms": 423.76,
+                "elapsed_ms": 502.84,
                 "cost": 31085.0
               },
               {
-                "elapsed_ms": 429.97,
+                "elapsed_ms": 508.93,
                 "cost": 31068.0
               },
               {
-                "elapsed_ms": 495.29,
+                "elapsed_ms": 577.94,
                 "cost": 31011.0
               },
               {
-                "elapsed_ms": 514.93,
+                "elapsed_ms": 597.66,
                 "cost": 30999.0
               },
               {
-                "elapsed_ms": 633.52,
+                "elapsed_ms": 712.89,
                 "cost": 30996.0
               },
               {
-                "elapsed_ms": 647.97,
+                "elapsed_ms": 722.97,
                 "cost": 30995.0
               },
               {
-                "elapsed_ms": 667.76,
+                "elapsed_ms": 736.85,
                 "cost": 30986.0
               },
               {
-                "elapsed_ms": 668.89,
+                "elapsed_ms": 737.9,
                 "cost": 30892.0
               },
               {
-                "elapsed_ms": 709.74,
+                "elapsed_ms": 769.78,
                 "cost": 30806.0
               },
               {
-                "elapsed_ms": 718.9,
+                "elapsed_ms": 778.69,
                 "cost": 30773.0
               },
               {
-                "elapsed_ms": 747.6,
+                "elapsed_ms": 806.9,
                 "cost": 30765.0
               },
               {
-                "elapsed_ms": 757.42,
+                "elapsed_ms": 816.02,
                 "cost": 30722.0
               },
               {
-                "elapsed_ms": 771.78,
+                "elapsed_ms": 830.35,
                 "cost": 30700.0
               },
               {
-                "elapsed_ms": 810.05,
+                "elapsed_ms": 866.9,
                 "cost": 30689.0
               },
               {
-                "elapsed_ms": 818.56,
+                "elapsed_ms": 874.68,
                 "cost": 30673.0
               },
               {
-                "elapsed_ms": 823.3,
+                "elapsed_ms": 878.92,
                 "cost": 30664.0
               },
               {
-                "elapsed_ms": 829.08,
+                "elapsed_ms": 884.2,
                 "cost": 30527.0
               },
               {
-                "elapsed_ms": 848.89,
+                "elapsed_ms": 902.98,
                 "cost": 30496.0
               },
               {
-                "elapsed_ms": 864.17,
+                "elapsed_ms": 918.21,
                 "cost": 30472.0
               },
               {
-                "elapsed_ms": 865.52,
+                "elapsed_ms": 919.43,
                 "cost": 30433.0
               },
               {
-                "elapsed_ms": 866.17,
+                "elapsed_ms": 920.01,
                 "cost": 30400.0
               },
               {
-                "elapsed_ms": 868.25,
+                "elapsed_ms": 922.42,
                 "cost": 30101.0
               },
               {
-                "elapsed_ms": 869.01,
+                "elapsed_ms": 923.17,
                 "cost": 30028.0
               },
               {
-                "elapsed_ms": 869.88,
+                "elapsed_ms": 924.1,
                 "cost": 29934.0
               },
               {
-                "elapsed_ms": 872.29,
+                "elapsed_ms": 926.78,
                 "cost": 29853.0
               },
               {
-                "elapsed_ms": 932.34,
+                "elapsed_ms": 1007.64,
                 "cost": 29852.0
               },
               {
-                "elapsed_ms": 1045.16,
+                "elapsed_ms": 1144.31,
                 "cost": 29849.0
               },
               {
-                "elapsed_ms": 1076.41,
+                "elapsed_ms": 1173.43,
                 "cost": 29790.0
               },
               {
-                "elapsed_ms": 1093.99,
+                "elapsed_ms": 1190.66,
                 "cost": 29788.0
               },
               {
-                "elapsed_ms": 1097.2,
+                "elapsed_ms": 1193.72,
                 "cost": 29770.0
               },
               {
-                "elapsed_ms": 1104.98,
+                "elapsed_ms": 1202.02,
                 "cost": 29768.0
               }
             ],
@@ -1628,444 +1665,444 @@
             "final_cost": 29776.0,
             "gap_to_bks_pct": 7.919,
             "gap_to_lb_pct": 34.916,
-            "runtime_ms": 3000.354,
+            "runtime_ms": 3000.355,
             "vehicles_used": 26,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 33.11,
+                "elapsed_ms": 31.4,
                 "cost": 41520.0
               },
               {
-                "elapsed_ms": 37.97,
+                "elapsed_ms": 36.32,
                 "cost": 41490.0
               },
               {
-                "elapsed_ms": 43.24,
+                "elapsed_ms": 41.71,
                 "cost": 41442.0
               },
               {
-                "elapsed_ms": 51.78,
+                "elapsed_ms": 49.65,
                 "cost": 40999.0
               },
               {
-                "elapsed_ms": 59.03,
+                "elapsed_ms": 54.84,
                 "cost": 40754.0
               },
               {
-                "elapsed_ms": 63.94,
+                "elapsed_ms": 58.98,
                 "cost": 40729.0
               },
               {
-                "elapsed_ms": 67.07,
+                "elapsed_ms": 61.89,
                 "cost": 40442.0
               },
               {
-                "elapsed_ms": 72.93,
+                "elapsed_ms": 67.55,
                 "cost": 40427.0
               },
               {
-                "elapsed_ms": 76.19,
+                "elapsed_ms": 70.52,
                 "cost": 40406.0
               },
               {
-                "elapsed_ms": 80.19,
+                "elapsed_ms": 74.2,
                 "cost": 40106.0
               },
               {
-                "elapsed_ms": 85.33,
+                "elapsed_ms": 79.03,
                 "cost": 40090.0
               },
               {
-                "elapsed_ms": 86.07,
+                "elapsed_ms": 79.69,
                 "cost": 40074.0
               },
               {
-                "elapsed_ms": 89.42,
+                "elapsed_ms": 82.65,
                 "cost": 39663.0
               },
               {
-                "elapsed_ms": 93.98,
+                "elapsed_ms": 85.58,
                 "cost": 39227.0
               },
               {
-                "elapsed_ms": 95.47,
+                "elapsed_ms": 86.65,
                 "cost": 38748.0
               },
               {
-                "elapsed_ms": 100.06,
+                "elapsed_ms": 90.92,
                 "cost": 38725.0
               },
               {
-                "elapsed_ms": 106.86,
+                "elapsed_ms": 97.2,
                 "cost": 38724.0
               },
               {
-                "elapsed_ms": 110.71,
+                "elapsed_ms": 100.57,
                 "cost": 38707.0
               },
               {
-                "elapsed_ms": 112.59,
+                "elapsed_ms": 102.05,
                 "cost": 38305.0
               },
               {
-                "elapsed_ms": 116.57,
+                "elapsed_ms": 105.62,
                 "cost": 38049.0
               },
               {
-                "elapsed_ms": 120.0,
+                "elapsed_ms": 108.77,
                 "cost": 37679.0
               },
               {
-                "elapsed_ms": 121.99,
+                "elapsed_ms": 110.67,
                 "cost": 37671.0
               },
               {
-                "elapsed_ms": 123.75,
+                "elapsed_ms": 112.32,
                 "cost": 37670.0
               },
               {
-                "elapsed_ms": 127.48,
+                "elapsed_ms": 114.12,
                 "cost": 37537.0
               },
               {
-                "elapsed_ms": 129.7,
+                "elapsed_ms": 115.82,
                 "cost": 36991.0
               },
               {
-                "elapsed_ms": 136.81,
+                "elapsed_ms": 117.8,
                 "cost": 36990.0
               },
               {
-                "elapsed_ms": 138.75,
+                "elapsed_ms": 119.05,
                 "cost": 36947.0
               },
               {
-                "elapsed_ms": 140.42,
+                "elapsed_ms": 120.66,
                 "cost": 36924.0
               },
               {
-                "elapsed_ms": 141.23,
+                "elapsed_ms": 121.3,
                 "cost": 36757.0
               },
               {
-                "elapsed_ms": 141.89,
+                "elapsed_ms": 121.9,
                 "cost": 36689.0
               },
               {
-                "elapsed_ms": 146.05,
+                "elapsed_ms": 125.94,
                 "cost": 36148.0
               },
               {
-                "elapsed_ms": 153.13,
+                "elapsed_ms": 131.82,
                 "cost": 35551.0
               },
               {
-                "elapsed_ms": 153.85,
+                "elapsed_ms": 132.41,
                 "cost": 35075.0
               },
               {
-                "elapsed_ms": 154.35,
+                "elapsed_ms": 132.99,
                 "cost": 34875.0
               },
               {
-                "elapsed_ms": 155.0,
+                "elapsed_ms": 133.61,
                 "cost": 34862.0
               },
               {
-                "elapsed_ms": 155.65,
+                "elapsed_ms": 134.14,
                 "cost": 34826.0
               },
               {
-                "elapsed_ms": 156.73,
+                "elapsed_ms": 135.24,
                 "cost": 34612.0
               },
               {
-                "elapsed_ms": 157.89,
+                "elapsed_ms": 136.29,
                 "cost": 34458.0
               },
               {
-                "elapsed_ms": 160.59,
+                "elapsed_ms": 138.96,
                 "cost": 34301.0
               },
               {
-                "elapsed_ms": 163.92,
+                "elapsed_ms": 142.4,
                 "cost": 33817.0
               },
               {
-                "elapsed_ms": 164.74,
+                "elapsed_ms": 143.41,
                 "cost": 33707.0
               },
               {
-                "elapsed_ms": 168.62,
+                "elapsed_ms": 147.51,
                 "cost": 33643.0
               },
               {
-                "elapsed_ms": 173.46,
+                "elapsed_ms": 152.21,
                 "cost": 33617.0
               },
               {
-                "elapsed_ms": 174.13,
+                "elapsed_ms": 152.9,
                 "cost": 33595.0
               },
               {
-                "elapsed_ms": 174.8,
+                "elapsed_ms": 153.5,
                 "cost": 33544.0
               },
               {
-                "elapsed_ms": 175.76,
+                "elapsed_ms": 154.42,
                 "cost": 33514.0
               },
               {
-                "elapsed_ms": 176.24,
+                "elapsed_ms": 155.08,
                 "cost": 33423.0
               },
               {
-                "elapsed_ms": 180.12,
+                "elapsed_ms": 158.87,
                 "cost": 33422.0
               },
               {
-                "elapsed_ms": 181.55,
+                "elapsed_ms": 160.17,
                 "cost": 33420.0
               },
               {
-                "elapsed_ms": 183.0,
+                "elapsed_ms": 161.69,
                 "cost": 33257.0
               },
               {
-                "elapsed_ms": 187.1,
+                "elapsed_ms": 165.33,
                 "cost": 33212.0
               },
               {
-                "elapsed_ms": 190.22,
+                "elapsed_ms": 167.4,
                 "cost": 33104.0
               },
               {
-                "elapsed_ms": 197.22,
+                "elapsed_ms": 173.97,
                 "cost": 33035.0
               },
               {
-                "elapsed_ms": 199.81,
+                "elapsed_ms": 176.2,
                 "cost": 33031.0
               },
               {
-                "elapsed_ms": 205.17,
+                "elapsed_ms": 181.25,
                 "cost": 33018.0
               },
               {
-                "elapsed_ms": 209.09,
+                "elapsed_ms": 184.87,
                 "cost": 32887.0
               },
               {
-                "elapsed_ms": 211.2,
+                "elapsed_ms": 185.6,
                 "cost": 32819.0
               },
               {
-                "elapsed_ms": 223.18,
+                "elapsed_ms": 197.18,
                 "cost": 32802.0
               },
               {
-                "elapsed_ms": 224.14,
+                "elapsed_ms": 198.0,
                 "cost": 32748.0
               },
               {
-                "elapsed_ms": 230.43,
+                "elapsed_ms": 204.05,
                 "cost": 32729.0
               },
               {
-                "elapsed_ms": 261.27,
+                "elapsed_ms": 231.76,
                 "cost": 32390.0
               },
               {
-                "elapsed_ms": 262.05,
+                "elapsed_ms": 232.49,
                 "cost": 32382.0
               },
               {
-                "elapsed_ms": 264.44,
+                "elapsed_ms": 233.98,
                 "cost": 32178.0
               },
               {
-                "elapsed_ms": 272.8,
+                "elapsed_ms": 241.16,
                 "cost": 31962.0
               },
               {
-                "elapsed_ms": 275.07,
+                "elapsed_ms": 243.37,
                 "cost": 31948.0
               },
               {
-                "elapsed_ms": 277.81,
+                "elapsed_ms": 246.12,
                 "cost": 31929.0
               },
               {
-                "elapsed_ms": 283.61,
+                "elapsed_ms": 252.21,
                 "cost": 31835.0
               },
               {
-                "elapsed_ms": 295.96,
+                "elapsed_ms": 264.06,
                 "cost": 31695.0
               },
               {
-                "elapsed_ms": 297.62,
+                "elapsed_ms": 265.63,
                 "cost": 31671.0
               },
               {
-                "elapsed_ms": 298.19,
+                "elapsed_ms": 266.18,
                 "cost": 31616.0
               },
               {
-                "elapsed_ms": 301.98,
+                "elapsed_ms": 269.8,
                 "cost": 31590.0
               },
               {
-                "elapsed_ms": 311.3,
+                "elapsed_ms": 278.87,
                 "cost": 31520.0
               },
               {
-                "elapsed_ms": 319.97,
+                "elapsed_ms": 286.97,
                 "cost": 31517.0
               },
               {
-                "elapsed_ms": 328.75,
+                "elapsed_ms": 296.68,
                 "cost": 31390.0
               },
               {
-                "elapsed_ms": 329.66,
+                "elapsed_ms": 297.33,
                 "cost": 31345.0
               },
               {
-                "elapsed_ms": 402.36,
+                "elapsed_ms": 368.15,
                 "cost": 31331.0
               },
               {
-                "elapsed_ms": 403.36,
+                "elapsed_ms": 369.16,
                 "cost": 31234.0
               },
               {
-                "elapsed_ms": 404.13,
+                "elapsed_ms": 369.94,
                 "cost": 31129.0
               },
               {
-                "elapsed_ms": 441.47,
+                "elapsed_ms": 407.9,
                 "cost": 31095.0
               },
               {
-                "elapsed_ms": 457.19,
+                "elapsed_ms": 422.68,
                 "cost": 31085.0
               },
               {
-                "elapsed_ms": 463.35,
+                "elapsed_ms": 428.78,
                 "cost": 31068.0
               },
               {
-                "elapsed_ms": 542.75,
+                "elapsed_ms": 495.42,
                 "cost": 31011.0
               },
               {
-                "elapsed_ms": 565.14,
+                "elapsed_ms": 514.01,
                 "cost": 30999.0
               },
               {
-                "elapsed_ms": 679.73,
+                "elapsed_ms": 626.05,
                 "cost": 30996.0
               },
               {
-                "elapsed_ms": 689.54,
+                "elapsed_ms": 635.83,
                 "cost": 30995.0
               },
               {
-                "elapsed_ms": 703.43,
+                "elapsed_ms": 649.17,
                 "cost": 30986.0
               },
               {
-                "elapsed_ms": 704.37,
+                "elapsed_ms": 650.12,
                 "cost": 30892.0
               },
               {
-                "elapsed_ms": 735.76,
+                "elapsed_ms": 682.88,
                 "cost": 30806.0
               },
               {
-                "elapsed_ms": 745.09,
+                "elapsed_ms": 691.62,
                 "cost": 30773.0
               },
               {
-                "elapsed_ms": 772.84,
+                "elapsed_ms": 720.49,
                 "cost": 30765.0
               },
               {
-                "elapsed_ms": 782.66,
+                "elapsed_ms": 730.14,
                 "cost": 30722.0
               },
               {
-                "elapsed_ms": 797.61,
+                "elapsed_ms": 744.55,
                 "cost": 30700.0
               },
               {
-                "elapsed_ms": 837.4,
+                "elapsed_ms": 784.16,
                 "cost": 30689.0
               },
               {
-                "elapsed_ms": 845.05,
+                "elapsed_ms": 791.86,
                 "cost": 30673.0
               },
               {
-                "elapsed_ms": 849.16,
+                "elapsed_ms": 796.13,
                 "cost": 30664.0
               },
               {
-                "elapsed_ms": 854.26,
+                "elapsed_ms": 801.3,
                 "cost": 30527.0
               },
               {
-                "elapsed_ms": 873.13,
+                "elapsed_ms": 820.01,
                 "cost": 30496.0
               },
               {
-                "elapsed_ms": 887.13,
+                "elapsed_ms": 835.31,
                 "cost": 30472.0
               },
               {
-                "elapsed_ms": 887.98,
+                "elapsed_ms": 836.15,
                 "cost": 30173.0
               },
               {
-                "elapsed_ms": 888.63,
+                "elapsed_ms": 836.81,
                 "cost": 30100.0
               },
               {
-                "elapsed_ms": 889.54,
+                "elapsed_ms": 837.64,
                 "cost": 30071.0
               },
               {
-                "elapsed_ms": 890.05,
+                "elapsed_ms": 838.18,
                 "cost": 29977.0
               },
               {
-                "elapsed_ms": 890.6,
+                "elapsed_ms": 838.83,
                 "cost": 29959.0
               },
               {
-                "elapsed_ms": 891.11,
+                "elapsed_ms": 839.33,
                 "cost": 29949.0
               },
               {
-                "elapsed_ms": 892.77,
+                "elapsed_ms": 840.9,
                 "cost": 29917.0
               },
               {
-                "elapsed_ms": 893.99,
+                "elapsed_ms": 842.02,
                 "cost": 29836.0
               },
               {
-                "elapsed_ms": 953.59,
+                "elapsed_ms": 902.41,
                 "cost": 29835.0
               },
               {
-                "elapsed_ms": 1127.92,
+                "elapsed_ms": 1040.69,
                 "cost": 29785.0
               },
               {
-                "elapsed_ms": 2160.13,
+                "elapsed_ms": 1841.21,
                 "cost": 29776.0
               }
             ],
@@ -2078,440 +2115,440 @@
             "final_cost": 29785.0,
             "gap_to_bks_pct": 7.952,
             "gap_to_lb_pct": 34.957,
-            "runtime_ms": 3000.868,
+            "runtime_ms": 2999.653,
             "vehicles_used": 26,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 31.24,
+                "elapsed_ms": 31.76,
                 "cost": 41520.0
               },
               {
-                "elapsed_ms": 35.78,
+                "elapsed_ms": 36.26,
                 "cost": 41490.0
               },
               {
-                "elapsed_ms": 42.21,
+                "elapsed_ms": 41.55,
                 "cost": 41442.0
               },
               {
-                "elapsed_ms": 51.0,
+                "elapsed_ms": 49.39,
                 "cost": 40999.0
               },
               {
-                "elapsed_ms": 57.08,
+                "elapsed_ms": 54.24,
                 "cost": 40754.0
               },
               {
-                "elapsed_ms": 60.99,
+                "elapsed_ms": 58.21,
                 "cost": 40729.0
               },
               {
-                "elapsed_ms": 63.82,
+                "elapsed_ms": 61.03,
                 "cost": 40442.0
               },
               {
-                "elapsed_ms": 70.0,
+                "elapsed_ms": 66.73,
                 "cost": 40427.0
               },
               {
-                "elapsed_ms": 72.9,
+                "elapsed_ms": 69.75,
                 "cost": 40406.0
               },
               {
-                "elapsed_ms": 76.46,
+                "elapsed_ms": 73.33,
                 "cost": 40106.0
               },
               {
-                "elapsed_ms": 80.88,
+                "elapsed_ms": 78.0,
                 "cost": 40090.0
               },
               {
-                "elapsed_ms": 81.39,
+                "elapsed_ms": 78.59,
                 "cost": 40074.0
               },
               {
-                "elapsed_ms": 84.25,
+                "elapsed_ms": 81.42,
                 "cost": 39663.0
               },
               {
-                "elapsed_ms": 87.18,
+                "elapsed_ms": 84.34,
                 "cost": 39227.0
               },
               {
-                "elapsed_ms": 88.09,
+                "elapsed_ms": 85.33,
                 "cost": 38748.0
               },
               {
-                "elapsed_ms": 92.2,
+                "elapsed_ms": 89.49,
                 "cost": 38725.0
               },
               {
-                "elapsed_ms": 98.43,
+                "elapsed_ms": 95.69,
                 "cost": 38724.0
               },
               {
-                "elapsed_ms": 101.62,
+                "elapsed_ms": 98.82,
                 "cost": 38707.0
               },
               {
-                "elapsed_ms": 103.2,
+                "elapsed_ms": 100.35,
                 "cost": 38305.0
               },
               {
-                "elapsed_ms": 106.72,
+                "elapsed_ms": 103.77,
                 "cost": 38049.0
               },
               {
-                "elapsed_ms": 109.75,
+                "elapsed_ms": 106.82,
                 "cost": 37679.0
               },
               {
-                "elapsed_ms": 111.54,
+                "elapsed_ms": 108.62,
                 "cost": 37671.0
               },
               {
-                "elapsed_ms": 113.19,
+                "elapsed_ms": 110.28,
                 "cost": 37670.0
               },
               {
-                "elapsed_ms": 115.03,
+                "elapsed_ms": 112.15,
                 "cost": 37537.0
               },
               {
-                "elapsed_ms": 116.61,
+                "elapsed_ms": 113.74,
                 "cost": 36991.0
               },
               {
-                "elapsed_ms": 118.6,
+                "elapsed_ms": 115.72,
                 "cost": 36990.0
               },
               {
-                "elapsed_ms": 119.72,
+                "elapsed_ms": 116.85,
                 "cost": 36947.0
               },
               {
-                "elapsed_ms": 121.92,
+                "elapsed_ms": 118.42,
                 "cost": 36924.0
               },
               {
-                "elapsed_ms": 122.82,
+                "elapsed_ms": 119.0,
                 "cost": 36757.0
               },
               {
-                "elapsed_ms": 123.52,
+                "elapsed_ms": 119.77,
                 "cost": 36689.0
               },
               {
-                "elapsed_ms": 127.6,
+                "elapsed_ms": 123.79,
                 "cost": 36148.0
               },
               {
-                "elapsed_ms": 133.26,
+                "elapsed_ms": 129.52,
                 "cost": 35551.0
               },
               {
-                "elapsed_ms": 133.92,
+                "elapsed_ms": 130.03,
                 "cost": 35075.0
               },
               {
-                "elapsed_ms": 134.47,
+                "elapsed_ms": 130.56,
                 "cost": 34875.0
               },
               {
-                "elapsed_ms": 135.01,
+                "elapsed_ms": 131.12,
                 "cost": 34862.0
               },
               {
-                "elapsed_ms": 136.08,
+                "elapsed_ms": 131.71,
                 "cost": 34826.0
               },
               {
-                "elapsed_ms": 137.43,
+                "elapsed_ms": 132.7,
                 "cost": 34612.0
               },
               {
-                "elapsed_ms": 138.56,
+                "elapsed_ms": 133.7,
                 "cost": 34458.0
               },
               {
-                "elapsed_ms": 141.09,
+                "elapsed_ms": 136.28,
                 "cost": 34301.0
               },
               {
-                "elapsed_ms": 144.3,
+                "elapsed_ms": 139.45,
                 "cost": 33817.0
               },
               {
-                "elapsed_ms": 145.07,
+                "elapsed_ms": 140.19,
                 "cost": 33707.0
               },
               {
-                "elapsed_ms": 148.75,
+                "elapsed_ms": 143.91,
                 "cost": 33643.0
               },
               {
-                "elapsed_ms": 153.76,
+                "elapsed_ms": 148.49,
                 "cost": 33617.0
               },
               {
-                "elapsed_ms": 154.41,
+                "elapsed_ms": 149.02,
                 "cost": 33595.0
               },
               {
-                "elapsed_ms": 154.97,
+                "elapsed_ms": 149.6,
                 "cost": 33544.0
               },
               {
-                "elapsed_ms": 155.85,
+                "elapsed_ms": 150.52,
                 "cost": 33514.0
               },
               {
-                "elapsed_ms": 156.33,
+                "elapsed_ms": 150.96,
                 "cost": 33423.0
               },
               {
-                "elapsed_ms": 160.06,
+                "elapsed_ms": 154.66,
                 "cost": 33422.0
               },
               {
-                "elapsed_ms": 161.27,
+                "elapsed_ms": 155.95,
                 "cost": 33420.0
               },
               {
-                "elapsed_ms": 162.72,
+                "elapsed_ms": 157.39,
                 "cost": 33257.0
               },
               {
-                "elapsed_ms": 166.29,
+                "elapsed_ms": 160.94,
                 "cost": 33212.0
               },
               {
-                "elapsed_ms": 168.33,
+                "elapsed_ms": 162.89,
                 "cost": 33104.0
               },
               {
-                "elapsed_ms": 174.97,
+                "elapsed_ms": 169.46,
                 "cost": 33035.0
               },
               {
-                "elapsed_ms": 177.17,
+                "elapsed_ms": 171.59,
                 "cost": 33031.0
               },
               {
-                "elapsed_ms": 182.43,
+                "elapsed_ms": 176.46,
                 "cost": 33018.0
               },
               {
-                "elapsed_ms": 186.08,
+                "elapsed_ms": 180.03,
                 "cost": 32887.0
               },
               {
-                "elapsed_ms": 186.8,
+                "elapsed_ms": 180.73,
                 "cost": 32819.0
               },
               {
-                "elapsed_ms": 198.96,
+                "elapsed_ms": 192.17,
                 "cost": 32802.0
               },
               {
-                "elapsed_ms": 199.74,
+                "elapsed_ms": 192.89,
                 "cost": 32748.0
               },
               {
-                "elapsed_ms": 205.99,
+                "elapsed_ms": 198.77,
                 "cost": 32729.0
               },
               {
-                "elapsed_ms": 234.07,
+                "elapsed_ms": 225.49,
                 "cost": 32390.0
               },
               {
-                "elapsed_ms": 234.8,
+                "elapsed_ms": 226.19,
                 "cost": 32382.0
               },
               {
-                "elapsed_ms": 236.19,
+                "elapsed_ms": 227.71,
                 "cost": 32178.0
               },
               {
-                "elapsed_ms": 243.98,
+                "elapsed_ms": 234.43,
                 "cost": 31962.0
               },
               {
-                "elapsed_ms": 246.03,
+                "elapsed_ms": 236.48,
                 "cost": 31948.0
               },
               {
-                "elapsed_ms": 248.58,
+                "elapsed_ms": 238.97,
                 "cost": 31929.0
               },
               {
-                "elapsed_ms": 253.9,
+                "elapsed_ms": 244.39,
                 "cost": 31835.0
               },
               {
-                "elapsed_ms": 265.6,
+                "elapsed_ms": 256.03,
                 "cost": 31695.0
               },
               {
-                "elapsed_ms": 267.13,
+                "elapsed_ms": 257.59,
                 "cost": 31671.0
               },
               {
-                "elapsed_ms": 267.72,
+                "elapsed_ms": 258.14,
                 "cost": 31616.0
               },
               {
-                "elapsed_ms": 271.19,
+                "elapsed_ms": 261.72,
                 "cost": 31590.0
               },
               {
-                "elapsed_ms": 280.3,
+                "elapsed_ms": 270.73,
                 "cost": 31520.0
               },
               {
-                "elapsed_ms": 288.64,
+                "elapsed_ms": 278.82,
                 "cost": 31517.0
               },
               {
-                "elapsed_ms": 297.56,
+                "elapsed_ms": 287.49,
                 "cost": 31390.0
               },
               {
-                "elapsed_ms": 298.31,
+                "elapsed_ms": 288.15,
                 "cost": 31345.0
               },
               {
-                "elapsed_ms": 370.58,
+                "elapsed_ms": 358.04,
                 "cost": 31331.0
               },
               {
-                "elapsed_ms": 371.6,
+                "elapsed_ms": 358.94,
                 "cost": 31234.0
               },
               {
-                "elapsed_ms": 372.29,
+                "elapsed_ms": 359.76,
                 "cost": 31129.0
               },
               {
-                "elapsed_ms": 409.1,
+                "elapsed_ms": 395.62,
                 "cost": 31095.0
               },
               {
-                "elapsed_ms": 424.09,
+                "elapsed_ms": 410.36,
                 "cost": 31085.0
               },
               {
-                "elapsed_ms": 430.42,
+                "elapsed_ms": 416.42,
                 "cost": 31068.0
               },
               {
-                "elapsed_ms": 495.88,
+                "elapsed_ms": 480.9,
                 "cost": 31011.0
               },
               {
-                "elapsed_ms": 515.05,
+                "elapsed_ms": 499.31,
                 "cost": 30999.0
               },
               {
-                "elapsed_ms": 626.99,
+                "elapsed_ms": 609.25,
                 "cost": 30996.0
               },
               {
-                "elapsed_ms": 636.79,
+                "elapsed_ms": 618.53,
                 "cost": 30995.0
               },
               {
-                "elapsed_ms": 650.17,
+                "elapsed_ms": 631.64,
                 "cost": 30986.0
               },
               {
-                "elapsed_ms": 651.12,
+                "elapsed_ms": 632.51,
                 "cost": 30892.0
               },
               {
-                "elapsed_ms": 683.31,
+                "elapsed_ms": 663.53,
                 "cost": 30806.0
               },
               {
-                "elapsed_ms": 692.2,
+                "elapsed_ms": 672.01,
                 "cost": 30773.0
               },
               {
-                "elapsed_ms": 720.31,
+                "elapsed_ms": 700.26,
                 "cost": 30765.0
               },
               {
-                "elapsed_ms": 730.06,
+                "elapsed_ms": 709.6,
                 "cost": 30722.0
               },
               {
-                "elapsed_ms": 744.44,
+                "elapsed_ms": 723.62,
                 "cost": 30700.0
               },
               {
-                "elapsed_ms": 781.03,
+                "elapsed_ms": 760.04,
                 "cost": 30689.0
               },
               {
-                "elapsed_ms": 788.72,
+                "elapsed_ms": 767.65,
                 "cost": 30673.0
               },
               {
-                "elapsed_ms": 792.95,
+                "elapsed_ms": 771.85,
                 "cost": 30664.0
               },
               {
-                "elapsed_ms": 798.05,
+                "elapsed_ms": 776.92,
                 "cost": 30527.0
               },
               {
-                "elapsed_ms": 816.98,
+                "elapsed_ms": 795.23,
                 "cost": 30496.0
               },
               {
-                "elapsed_ms": 831.26,
+                "elapsed_ms": 809.39,
                 "cost": 30472.0
               },
               {
-                "elapsed_ms": 832.02,
+                "elapsed_ms": 810.13,
                 "cost": 30173.0
               },
               {
-                "elapsed_ms": 832.61,
+                "elapsed_ms": 810.67,
                 "cost": 30100.0
               },
               {
-                "elapsed_ms": 833.4,
+                "elapsed_ms": 812.27,
                 "cost": 30071.0
               },
               {
-                "elapsed_ms": 833.99,
+                "elapsed_ms": 812.84,
                 "cost": 29977.0
               },
               {
-                "elapsed_ms": 834.53,
+                "elapsed_ms": 813.42,
                 "cost": 29959.0
               },
               {
-                "elapsed_ms": 835.12,
+                "elapsed_ms": 814.32,
                 "cost": 29949.0
               },
               {
-                "elapsed_ms": 836.69,
+                "elapsed_ms": 816.32,
                 "cost": 29917.0
               },
               {
-                "elapsed_ms": 837.9,
+                "elapsed_ms": 817.62,
                 "cost": 29836.0
               },
               {
-                "elapsed_ms": 896.76,
+                "elapsed_ms": 884.85,
                 "cost": 29835.0
               },
               {
-                "elapsed_ms": 1057.03,
+                "elapsed_ms": 1023.19,
                 "cost": 29785.0
               }
             ],
@@ -2521,29 +2558,29 @@
             "metaheuristic": "OPTIGUARD_ALNS_MIP",
             "status": "FEASIBLE",
             "feasible": true,
-            "final_cost": 28154.0,
-            "gap_to_bks_pct": 2.041,
-            "gap_to_lb_pct": 27.567,
-            "runtime_ms": 1446.727,
-            "vehicles_used": 27,
+            "final_cost": 27630.0,
+            "gap_to_bks_pct": 0.141,
+            "gap_to_lb_pct": 25.193,
+            "runtime_ms": 1113.005,
+            "vehicles_used": 26,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 30.62,
+                "elapsed_ms": 28.07,
                 "cost": 28662.0
               },
               {
-                "elapsed_ms": 86.34,
+                "elapsed_ms": 79.97,
                 "cost": 28174.0
               },
               {
-                "elapsed_ms": 1446.68,
-                "cost": 28154.0
+                "elapsed_ms": 1112.96,
+                "cost": 27630.0
               }
             ],
             "operator_stats": {
-              "iterations": 37,
-              "elite_route_pool_size": 175,
+              "iterations": 39,
+              "elite_route_pool_size": 184,
               "mip_recombined": true,
               "destroy_weights": {
                 "shaw": 1.917,
@@ -2557,11 +2594,11 @@
               "destroy_calls": {
                 "shaw": 10,
                 "worst_arc": 18,
-                "radial_zone": 9
+                "radial_zone": 11
               },
               "repair_calls": {
                 "regret_2": 20,
-                "regret_3_perturbed": 17
+                "regret_3_perturbed": 19
               }
             }
           }
@@ -2582,584 +2619,584 @@
             "final_cost": 13442.0,
             "gap_to_bks_pct": 5.452,
             "gap_to_lb_pct": 48.268,
-            "runtime_ms": 3000.653,
+            "runtime_ms": 3000.373,
             "vehicles_used": 10,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 85.51,
+                "elapsed_ms": 83.33,
                 "cost": 18122.0
               },
               {
-                "elapsed_ms": 91.37,
+                "elapsed_ms": 88.17,
                 "cost": 18090.0
               },
               {
-                "elapsed_ms": 94.94,
+                "elapsed_ms": 91.48,
                 "cost": 17693.0
               },
               {
-                "elapsed_ms": 100.02,
+                "elapsed_ms": 96.07,
                 "cost": 17677.0
               },
               {
-                "elapsed_ms": 109.28,
+                "elapsed_ms": 104.88,
                 "cost": 17478.0
               },
               {
-                "elapsed_ms": 110.35,
+                "elapsed_ms": 105.87,
                 "cost": 17359.0
               },
               {
-                "elapsed_ms": 111.59,
+                "elapsed_ms": 107.06,
                 "cost": 17337.0
               },
               {
-                "elapsed_ms": 114.91,
+                "elapsed_ms": 110.31,
                 "cost": 17301.0
               },
               {
-                "elapsed_ms": 118.13,
+                "elapsed_ms": 113.62,
                 "cost": 17299.0
               },
               {
-                "elapsed_ms": 122.01,
+                "elapsed_ms": 117.49,
                 "cost": 17286.0
               },
               {
-                "elapsed_ms": 123.52,
+                "elapsed_ms": 119.06,
                 "cost": 17284.0
               },
               {
-                "elapsed_ms": 124.51,
+                "elapsed_ms": 120.18,
                 "cost": 17283.0
               },
               {
-                "elapsed_ms": 134.94,
+                "elapsed_ms": 129.69,
                 "cost": 17275.0
               },
               {
-                "elapsed_ms": 135.71,
+                "elapsed_ms": 130.56,
                 "cost": 17259.0
               },
               {
-                "elapsed_ms": 136.38,
+                "elapsed_ms": 131.24,
                 "cost": 17234.0
               },
               {
-                "elapsed_ms": 137.27,
+                "elapsed_ms": 131.86,
                 "cost": 17219.0
               },
               {
-                "elapsed_ms": 137.85,
+                "elapsed_ms": 132.36,
                 "cost": 17188.0
               },
               {
-                "elapsed_ms": 138.32,
+                "elapsed_ms": 132.9,
                 "cost": 17118.0
               },
               {
-                "elapsed_ms": 139.16,
+                "elapsed_ms": 133.8,
                 "cost": 17103.0
               },
               {
-                "elapsed_ms": 140.18,
+                "elapsed_ms": 134.86,
                 "cost": 17101.0
               },
               {
-                "elapsed_ms": 141.43,
+                "elapsed_ms": 136.06,
                 "cost": 17080.0
               },
               {
-                "elapsed_ms": 145.27,
+                "elapsed_ms": 139.91,
                 "cost": 17075.0
               },
               {
-                "elapsed_ms": 145.8,
+                "elapsed_ms": 140.41,
                 "cost": 17031.0
               },
               {
-                "elapsed_ms": 147.2,
+                "elapsed_ms": 141.87,
                 "cost": 17029.0
               },
               {
-                "elapsed_ms": 147.9,
+                "elapsed_ms": 142.57,
                 "cost": 16977.0
               },
               {
-                "elapsed_ms": 148.55,
+                "elapsed_ms": 143.27,
                 "cost": 16939.0
               },
               {
-                "elapsed_ms": 149.34,
+                "elapsed_ms": 144.08,
                 "cost": 16913.0
               },
               {
-                "elapsed_ms": 150.24,
+                "elapsed_ms": 145.0,
                 "cost": 16786.0
               },
               {
-                "elapsed_ms": 152.42,
+                "elapsed_ms": 147.12,
                 "cost": 16610.0
               },
               {
-                "elapsed_ms": 160.3,
+                "elapsed_ms": 152.88,
                 "cost": 16598.0
               },
               {
-                "elapsed_ms": 163.15,
+                "elapsed_ms": 154.86,
                 "cost": 16592.0
               },
               {
-                "elapsed_ms": 163.69,
+                "elapsed_ms": 155.36,
                 "cost": 16494.0
               },
               {
-                "elapsed_ms": 168.87,
+                "elapsed_ms": 160.41,
                 "cost": 16488.0
               },
               {
-                "elapsed_ms": 169.86,
+                "elapsed_ms": 160.98,
                 "cost": 16467.0
               },
               {
-                "elapsed_ms": 171.87,
+                "elapsed_ms": 162.97,
                 "cost": 16451.0
               },
               {
-                "elapsed_ms": 174.01,
+                "elapsed_ms": 164.76,
                 "cost": 16388.0
               },
               {
-                "elapsed_ms": 178.47,
+                "elapsed_ms": 169.14,
                 "cost": 16372.0
               },
               {
-                "elapsed_ms": 179.55,
+                "elapsed_ms": 170.23,
                 "cost": 16334.0
               },
               {
-                "elapsed_ms": 180.12,
+                "elapsed_ms": 170.77,
                 "cost": 16286.0
               },
               {
-                "elapsed_ms": 181.32,
+                "elapsed_ms": 171.91,
                 "cost": 16264.0
               },
               {
-                "elapsed_ms": 182.24,
+                "elapsed_ms": 172.85,
                 "cost": 16221.0
               },
               {
-                "elapsed_ms": 187.57,
+                "elapsed_ms": 178.18,
                 "cost": 16213.0
               },
               {
-                "elapsed_ms": 188.33,
+                "elapsed_ms": 178.91,
                 "cost": 16211.0
               },
               {
-                "elapsed_ms": 189.46,
+                "elapsed_ms": 180.07,
                 "cost": 16209.0
               },
               {
-                "elapsed_ms": 190.57,
+                "elapsed_ms": 181.18,
                 "cost": 16156.0
               },
               {
-                "elapsed_ms": 192.35,
+                "elapsed_ms": 182.94,
                 "cost": 16121.0
               },
               {
-                "elapsed_ms": 196.1,
+                "elapsed_ms": 186.67,
                 "cost": 16119.0
               },
               {
-                "elapsed_ms": 197.39,
+                "elapsed_ms": 187.83,
                 "cost": 16117.0
               },
               {
-                "elapsed_ms": 198.85,
+                "elapsed_ms": 189.18,
                 "cost": 16097.0
               },
               {
-                "elapsed_ms": 200.99,
+                "elapsed_ms": 191.26,
                 "cost": 16026.0
               },
               {
-                "elapsed_ms": 201.6,
+                "elapsed_ms": 191.87,
                 "cost": 15990.0
               },
               {
-                "elapsed_ms": 202.44,
+                "elapsed_ms": 192.69,
                 "cost": 15944.0
               },
               {
-                "elapsed_ms": 203.0,
+                "elapsed_ms": 193.18,
                 "cost": 15922.0
               },
               {
-                "elapsed_ms": 204.1,
+                "elapsed_ms": 194.23,
                 "cost": 15893.0
               },
               {
-                "elapsed_ms": 210.15,
+                "elapsed_ms": 199.96,
                 "cost": 15830.0
               },
               {
-                "elapsed_ms": 210.7,
+                "elapsed_ms": 200.59,
                 "cost": 15766.0
               },
               {
-                "elapsed_ms": 213.72,
+                "elapsed_ms": 203.61,
                 "cost": 15722.0
               },
               {
-                "elapsed_ms": 214.69,
+                "elapsed_ms": 204.63,
                 "cost": 15706.0
               },
               {
-                "elapsed_ms": 231.99,
+                "elapsed_ms": 221.59,
                 "cost": 15582.0
               },
               {
-                "elapsed_ms": 240.28,
+                "elapsed_ms": 230.88,
                 "cost": 15570.0
               },
               {
-                "elapsed_ms": 241.96,
+                "elapsed_ms": 232.61,
                 "cost": 15569.0
               },
               {
-                "elapsed_ms": 250.21,
+                "elapsed_ms": 239.68,
                 "cost": 15568.0
               },
               {
-                "elapsed_ms": 251.87,
+                "elapsed_ms": 241.16,
                 "cost": 15565.0
               },
               {
-                "elapsed_ms": 252.43,
+                "elapsed_ms": 241.76,
                 "cost": 15557.0
               },
               {
-                "elapsed_ms": 253.27,
+                "elapsed_ms": 242.43,
                 "cost": 15545.0
               },
               {
-                "elapsed_ms": 254.16,
+                "elapsed_ms": 243.28,
                 "cost": 15544.0
               },
               {
-                "elapsed_ms": 258.54,
+                "elapsed_ms": 247.91,
                 "cost": 15506.0
               },
               {
-                "elapsed_ms": 259.36,
+                "elapsed_ms": 248.71,
                 "cost": 15505.0
               },
               {
-                "elapsed_ms": 260.44,
+                "elapsed_ms": 249.77,
                 "cost": 15433.0
               },
               {
-                "elapsed_ms": 270.48,
+                "elapsed_ms": 258.66,
                 "cost": 15431.0
               },
               {
-                "elapsed_ms": 272.65,
+                "elapsed_ms": 260.78,
                 "cost": 15427.0
               },
               {
-                "elapsed_ms": 283.15,
+                "elapsed_ms": 270.52,
                 "cost": 15416.0
               },
               {
-                "elapsed_ms": 283.92,
+                "elapsed_ms": 271.17,
                 "cost": 15390.0
               },
               {
-                "elapsed_ms": 287.7,
+                "elapsed_ms": 273.95,
                 "cost": 15376.0
               },
               {
-                "elapsed_ms": 288.55,
+                "elapsed_ms": 274.66,
                 "cost": 15364.0
               },
               {
-                "elapsed_ms": 289.92,
+                "elapsed_ms": 275.81,
                 "cost": 15363.0
               },
               {
-                "elapsed_ms": 302.42,
+                "elapsed_ms": 286.72,
                 "cost": 15359.0
               },
               {
-                "elapsed_ms": 307.07,
+                "elapsed_ms": 290.81,
                 "cost": 15248.0
               },
               {
-                "elapsed_ms": 308.89,
+                "elapsed_ms": 292.17,
                 "cost": 15234.0
               },
               {
-                "elapsed_ms": 315.63,
+                "elapsed_ms": 297.85,
                 "cost": 15232.0
               },
               {
-                "elapsed_ms": 319.54,
+                "elapsed_ms": 301.35,
                 "cost": 15220.0
               },
               {
-                "elapsed_ms": 320.46,
+                "elapsed_ms": 301.96,
                 "cost": 15208.0
               },
               {
-                "elapsed_ms": 354.61,
+                "elapsed_ms": 335.72,
                 "cost": 15204.0
               },
               {
-                "elapsed_ms": 371.27,
+                "elapsed_ms": 352.1,
                 "cost": 15201.0
               },
               {
-                "elapsed_ms": 372.07,
+                "elapsed_ms": 352.84,
                 "cost": 15184.0
               },
               {
-                "elapsed_ms": 372.6,
+                "elapsed_ms": 353.37,
                 "cost": 15159.0
               },
               {
-                "elapsed_ms": 373.29,
+                "elapsed_ms": 353.98,
                 "cost": 15134.0
               },
               {
-                "elapsed_ms": 389.81,
+                "elapsed_ms": 369.93,
                 "cost": 15117.0
               },
               {
-                "elapsed_ms": 394.83,
+                "elapsed_ms": 374.87,
                 "cost": 15103.0
               },
               {
-                "elapsed_ms": 395.71,
+                "elapsed_ms": 375.77,
                 "cost": 15081.0
               },
               {
-                "elapsed_ms": 396.3,
+                "elapsed_ms": 376.28,
                 "cost": 14975.0
               },
               {
-                "elapsed_ms": 402.26,
+                "elapsed_ms": 383.47,
                 "cost": 14958.0
               },
               {
-                "elapsed_ms": 430.61,
+                "elapsed_ms": 412.06,
                 "cost": 14956.0
               },
               {
-                "elapsed_ms": 431.38,
+                "elapsed_ms": 412.8,
                 "cost": 14952.0
               },
               {
-                "elapsed_ms": 445.53,
+                "elapsed_ms": 426.76,
                 "cost": 14923.0
               },
               {
-                "elapsed_ms": 452.73,
+                "elapsed_ms": 434.06,
                 "cost": 14912.0
               },
               {
-                "elapsed_ms": 466.55,
+                "elapsed_ms": 447.45,
                 "cost": 14902.0
               },
               {
-                "elapsed_ms": 467.58,
+                "elapsed_ms": 448.44,
                 "cost": 14875.0
               },
               {
-                "elapsed_ms": 468.46,
+                "elapsed_ms": 449.25,
                 "cost": 14859.0
               },
               {
-                "elapsed_ms": 469.33,
+                "elapsed_ms": 449.99,
                 "cost": 14788.0
               },
               {
-                "elapsed_ms": 523.96,
+                "elapsed_ms": 503.49,
                 "cost": 14775.0
               },
               {
-                "elapsed_ms": 539.6,
+                "elapsed_ms": 518.69,
                 "cost": 14751.0
               },
               {
-                "elapsed_ms": 555.69,
+                "elapsed_ms": 534.59,
                 "cost": 14726.0
               },
               {
-                "elapsed_ms": 564.01,
+                "elapsed_ms": 542.1,
                 "cost": 14678.0
               },
               {
-                "elapsed_ms": 702.35,
+                "elapsed_ms": 671.14,
                 "cost": 14646.0
               },
               {
-                "elapsed_ms": 712.46,
+                "elapsed_ms": 680.95,
                 "cost": 14641.0
               },
               {
-                "elapsed_ms": 720.55,
+                "elapsed_ms": 688.92,
                 "cost": 14616.0
               },
               {
-                "elapsed_ms": 732.11,
+                "elapsed_ms": 698.9,
                 "cost": 14592.0
               },
               {
-                "elapsed_ms": 736.1,
+                "elapsed_ms": 702.74,
                 "cost": 14544.0
               },
               {
-                "elapsed_ms": 781.38,
+                "elapsed_ms": 739.81,
                 "cost": 14505.0
               },
               {
-                "elapsed_ms": 782.24,
+                "elapsed_ms": 740.46,
                 "cost": 14487.0
               },
               {
-                "elapsed_ms": 783.27,
+                "elapsed_ms": 741.42,
                 "cost": 14478.0
               },
               {
-                "elapsed_ms": 794.25,
+                "elapsed_ms": 751.27,
                 "cost": 14451.0
               },
               {
-                "elapsed_ms": 796.13,
+                "elapsed_ms": 752.89,
                 "cost": 14450.0
               },
               {
-                "elapsed_ms": 796.91,
+                "elapsed_ms": 753.59,
                 "cost": 14445.0
               },
               {
-                "elapsed_ms": 797.6,
+                "elapsed_ms": 754.16,
                 "cost": 14393.0
               },
               {
-                "elapsed_ms": 798.66,
+                "elapsed_ms": 755.19,
                 "cost": 14391.0
               },
               {
-                "elapsed_ms": 801.59,
+                "elapsed_ms": 757.66,
                 "cost": 14334.0
               },
               {
-                "elapsed_ms": 815.77,
+                "elapsed_ms": 768.6,
                 "cost": 14327.0
               },
               {
-                "elapsed_ms": 846.65,
+                "elapsed_ms": 798.37,
                 "cost": 14165.0
               },
               {
-                "elapsed_ms": 877.55,
+                "elapsed_ms": 822.68,
                 "cost": 13974.0
               },
               {
-                "elapsed_ms": 887.31,
+                "elapsed_ms": 830.56,
                 "cost": 13959.0
               },
               {
-                "elapsed_ms": 964.28,
+                "elapsed_ms": 895.18,
                 "cost": 13938.0
               },
               {
-                "elapsed_ms": 981.03,
+                "elapsed_ms": 909.21,
                 "cost": 13933.0
               },
               {
-                "elapsed_ms": 992.81,
+                "elapsed_ms": 918.44,
                 "cost": 13905.0
               },
               {
-                "elapsed_ms": 1010.5,
+                "elapsed_ms": 932.38,
                 "cost": 13875.0
               },
               {
-                "elapsed_ms": 1013.38,
+                "elapsed_ms": 934.86,
                 "cost": 13870.0
               },
               {
-                "elapsed_ms": 1014.18,
+                "elapsed_ms": 935.41,
                 "cost": 13845.0
               },
               {
-                "elapsed_ms": 1041.02,
+                "elapsed_ms": 960.73,
                 "cost": 13811.0
               },
               {
-                "elapsed_ms": 1065.32,
+                "elapsed_ms": 984.29,
                 "cost": 13809.0
               },
               {
-                "elapsed_ms": 1066.37,
+                "elapsed_ms": 985.2,
                 "cost": 13785.0
               },
               {
-                "elapsed_ms": 1086.1,
+                "elapsed_ms": 1003.39,
                 "cost": 13756.0
               },
               {
-                "elapsed_ms": 1086.99,
+                "elapsed_ms": 1004.26,
                 "cost": 13755.0
               },
               {
-                "elapsed_ms": 1112.48,
+                "elapsed_ms": 1028.79,
                 "cost": 13730.0
               },
               {
-                "elapsed_ms": 1113.43,
+                "elapsed_ms": 1029.45,
                 "cost": 13717.0
               },
               {
-                "elapsed_ms": 1114.05,
+                "elapsed_ms": 1030.05,
                 "cost": 13553.0
               },
               {
-                "elapsed_ms": 1114.95,
+                "elapsed_ms": 1030.92,
                 "cost": 13549.0
               },
               {
-                "elapsed_ms": 1122.49,
+                "elapsed_ms": 1038.34,
                 "cost": 13544.0
               },
               {
-                "elapsed_ms": 1126.04,
+                "elapsed_ms": 1041.7,
                 "cost": 13470.0
               },
               {
-                "elapsed_ms": 1253.7,
+                "elapsed_ms": 1161.37,
                 "cost": 13463.0
               },
               {
-                "elapsed_ms": 1963.09,
+                "elapsed_ms": 1809.49,
                 "cost": 13459.0
               },
               {
-                "elapsed_ms": 2046.95,
+                "elapsed_ms": 1884.79,
                 "cost": 13452.0
               },
               {
-                "elapsed_ms": 2260.32,
+                "elapsed_ms": 2084.52,
                 "cost": 13448.0
               },
               {
-                "elapsed_ms": 2267.98,
+                "elapsed_ms": 2091.69,
                 "cost": 13442.0
               }
             ],
@@ -3169,600 +3206,604 @@
             "metaheuristic": "SIMULATED_ANNEALING",
             "status": "OPTIMAL",
             "feasible": true,
-            "final_cost": 13334.0,
-            "gap_to_bks_pct": 4.605,
-            "gap_to_lb_pct": 47.077,
-            "runtime_ms": 2999.642,
+            "final_cost": 13321.0,
+            "gap_to_bks_pct": 4.503,
+            "gap_to_lb_pct": 46.934,
+            "runtime_ms": 3000.848,
             "vehicles_used": 10,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 111.84,
+                "elapsed_ms": 99.32,
                 "cost": 18122.0
               },
               {
-                "elapsed_ms": 116.81,
+                "elapsed_ms": 104.24,
                 "cost": 18090.0
               },
               {
-                "elapsed_ms": 120.18,
+                "elapsed_ms": 107.51,
                 "cost": 17693.0
               },
               {
-                "elapsed_ms": 127.96,
+                "elapsed_ms": 112.18,
                 "cost": 17677.0
               },
               {
-                "elapsed_ms": 138.87,
+                "elapsed_ms": 120.96,
                 "cost": 17478.0
               },
               {
-                "elapsed_ms": 139.85,
+                "elapsed_ms": 121.97,
                 "cost": 17359.0
               },
               {
-                "elapsed_ms": 141.08,
+                "elapsed_ms": 123.19,
                 "cost": 17337.0
               },
               {
-                "elapsed_ms": 144.15,
+                "elapsed_ms": 126.45,
                 "cost": 17301.0
               },
               {
-                "elapsed_ms": 147.39,
+                "elapsed_ms": 129.77,
                 "cost": 17299.0
               },
               {
-                "elapsed_ms": 151.15,
+                "elapsed_ms": 133.64,
                 "cost": 17286.0
               },
               {
-                "elapsed_ms": 152.64,
+                "elapsed_ms": 135.18,
                 "cost": 17284.0
               },
               {
-                "elapsed_ms": 153.95,
+                "elapsed_ms": 136.27,
                 "cost": 17283.0
               },
               {
-                "elapsed_ms": 163.57,
+                "elapsed_ms": 145.87,
                 "cost": 17275.0
               },
               {
-                "elapsed_ms": 164.49,
+                "elapsed_ms": 146.77,
                 "cost": 17259.0
               },
               {
-                "elapsed_ms": 165.24,
+                "elapsed_ms": 147.45,
                 "cost": 17234.0
               },
               {
-                "elapsed_ms": 165.78,
+                "elapsed_ms": 148.08,
                 "cost": 17219.0
               },
               {
-                "elapsed_ms": 166.31,
+                "elapsed_ms": 148.57,
                 "cost": 17188.0
               },
               {
-                "elapsed_ms": 166.89,
+                "elapsed_ms": 149.11,
                 "cost": 17118.0
               },
               {
-                "elapsed_ms": 167.78,
+                "elapsed_ms": 150.03,
                 "cost": 17103.0
               },
               {
-                "elapsed_ms": 168.95,
+                "elapsed_ms": 151.13,
                 "cost": 17101.0
               },
               {
-                "elapsed_ms": 170.12,
+                "elapsed_ms": 152.34,
                 "cost": 17080.0
               },
               {
-                "elapsed_ms": 174.38,
+                "elapsed_ms": 156.22,
                 "cost": 17075.0
               },
               {
-                "elapsed_ms": 174.97,
+                "elapsed_ms": 156.76,
                 "cost": 17031.0
               },
               {
-                "elapsed_ms": 177.32,
+                "elapsed_ms": 158.22,
                 "cost": 17029.0
               },
               {
-                "elapsed_ms": 178.13,
+                "elapsed_ms": 158.93,
                 "cost": 16977.0
               },
               {
-                "elapsed_ms": 179.2,
+                "elapsed_ms": 159.57,
                 "cost": 16939.0
               },
               {
-                "elapsed_ms": 180.55,
+                "elapsed_ms": 160.37,
                 "cost": 16913.0
               },
               {
-                "elapsed_ms": 181.61,
+                "elapsed_ms": 161.3,
                 "cost": 16786.0
               },
               {
-                "elapsed_ms": 184.29,
+                "elapsed_ms": 163.51,
                 "cost": 16610.0
               },
               {
-                "elapsed_ms": 193.17,
+                "elapsed_ms": 169.28,
                 "cost": 16598.0
               },
               {
-                "elapsed_ms": 195.9,
+                "elapsed_ms": 171.29,
                 "cost": 16592.0
               },
               {
-                "elapsed_ms": 196.62,
+                "elapsed_ms": 171.89,
                 "cost": 16494.0
               },
               {
-                "elapsed_ms": 204.54,
+                "elapsed_ms": 177.05,
                 "cost": 16488.0
               },
               {
-                "elapsed_ms": 205.23,
+                "elapsed_ms": 177.59,
                 "cost": 16467.0
               },
               {
-                "elapsed_ms": 208.53,
+                "elapsed_ms": 179.61,
                 "cost": 16451.0
               },
               {
-                "elapsed_ms": 210.89,
+                "elapsed_ms": 181.49,
                 "cost": 16388.0
               },
               {
-                "elapsed_ms": 217.78,
+                "elapsed_ms": 186.05,
                 "cost": 16372.0
               },
               {
-                "elapsed_ms": 219.28,
+                "elapsed_ms": 187.14,
                 "cost": 16334.0
               },
               {
-                "elapsed_ms": 219.96,
+                "elapsed_ms": 187.63,
                 "cost": 16286.0
               },
               {
-                "elapsed_ms": 221.37,
+                "elapsed_ms": 188.8,
                 "cost": 16264.0
               },
               {
-                "elapsed_ms": 222.73,
+                "elapsed_ms": 189.75,
                 "cost": 16221.0
               },
               {
-                "elapsed_ms": 229.9,
+                "elapsed_ms": 195.08,
                 "cost": 16213.0
               },
               {
-                "elapsed_ms": 230.68,
+                "elapsed_ms": 195.81,
                 "cost": 16211.0
               },
               {
-                "elapsed_ms": 231.93,
+                "elapsed_ms": 196.89,
                 "cost": 16209.0
               },
               {
-                "elapsed_ms": 233.28,
+                "elapsed_ms": 197.98,
                 "cost": 16156.0
               },
               {
-                "elapsed_ms": 237.26,
+                "elapsed_ms": 199.79,
                 "cost": 16121.0
               },
               {
-                "elapsed_ms": 244.16,
+                "elapsed_ms": 203.49,
                 "cost": 16119.0
               },
               {
-                "elapsed_ms": 245.86,
+                "elapsed_ms": 204.66,
                 "cost": 16117.0
               },
               {
-                "elapsed_ms": 247.67,
+                "elapsed_ms": 206.07,
                 "cost": 16097.0
               },
               {
-                "elapsed_ms": 250.52,
+                "elapsed_ms": 208.21,
                 "cost": 16026.0
               },
               {
-                "elapsed_ms": 251.53,
+                "elapsed_ms": 209.15,
                 "cost": 15990.0
               },
               {
-                "elapsed_ms": 252.53,
+                "elapsed_ms": 209.99,
                 "cost": 15944.0
               },
               {
-                "elapsed_ms": 253.15,
+                "elapsed_ms": 210.47,
                 "cost": 15922.0
               },
               {
-                "elapsed_ms": 254.6,
+                "elapsed_ms": 211.51,
                 "cost": 15893.0
               },
               {
-                "elapsed_ms": 262.16,
+                "elapsed_ms": 217.26,
                 "cost": 15830.0
               },
               {
-                "elapsed_ms": 262.91,
+                "elapsed_ms": 217.85,
                 "cost": 15766.0
               },
               {
-                "elapsed_ms": 266.77,
+                "elapsed_ms": 220.83,
                 "cost": 15722.0
               },
               {
-                "elapsed_ms": 267.91,
+                "elapsed_ms": 221.8,
                 "cost": 15706.0
               },
               {
-                "elapsed_ms": 289.82,
+                "elapsed_ms": 238.57,
                 "cost": 15582.0
               },
               {
-                "elapsed_ms": 303.37,
+                "elapsed_ms": 247.24,
                 "cost": 15570.0
               },
               {
-                "elapsed_ms": 305.5,
+                "elapsed_ms": 248.85,
                 "cost": 15569.0
               },
               {
-                "elapsed_ms": 315.1,
+                "elapsed_ms": 255.97,
                 "cost": 15568.0
               },
               {
-                "elapsed_ms": 317.54,
+                "elapsed_ms": 257.45,
                 "cost": 15565.0
               },
               {
-                "elapsed_ms": 318.12,
+                "elapsed_ms": 258.03,
                 "cost": 15557.0
               },
               {
-                "elapsed_ms": 318.93,
+                "elapsed_ms": 258.75,
                 "cost": 15545.0
               },
               {
-                "elapsed_ms": 319.9,
+                "elapsed_ms": 259.55,
                 "cost": 15544.0
               },
               {
-                "elapsed_ms": 325.8,
+                "elapsed_ms": 264.03,
                 "cost": 15506.0
               },
               {
-                "elapsed_ms": 326.86,
+                "elapsed_ms": 264.81,
                 "cost": 15505.0
               },
               {
-                "elapsed_ms": 328.16,
+                "elapsed_ms": 265.86,
                 "cost": 15433.0
               },
               {
-                "elapsed_ms": 341.61,
+                "elapsed_ms": 274.92,
                 "cost": 15431.0
               },
               {
-                "elapsed_ms": 344.22,
+                "elapsed_ms": 277.08,
                 "cost": 15427.0
               },
               {
-                "elapsed_ms": 356.87,
+                "elapsed_ms": 286.84,
                 "cost": 15416.0
               },
               {
-                "elapsed_ms": 357.53,
+                "elapsed_ms": 287.46,
                 "cost": 15390.0
               },
               {
-                "elapsed_ms": 361.58,
+                "elapsed_ms": 290.29,
                 "cost": 15376.0
               },
               {
-                "elapsed_ms": 362.74,
+                "elapsed_ms": 291.02,
                 "cost": 15364.0
               },
               {
-                "elapsed_ms": 364.08,
+                "elapsed_ms": 292.16,
                 "cost": 15363.0
               },
               {
-                "elapsed_ms": 378.38,
+                "elapsed_ms": 303.17,
                 "cost": 15359.0
               },
               {
-                "elapsed_ms": 385.2,
+                "elapsed_ms": 307.32,
                 "cost": 15248.0
               },
               {
-                "elapsed_ms": 386.78,
+                "elapsed_ms": 308.66,
                 "cost": 15234.0
               },
               {
-                "elapsed_ms": 393.59,
+                "elapsed_ms": 314.31,
                 "cost": 15232.0
               },
               {
-                "elapsed_ms": 397.96,
+                "elapsed_ms": 317.8,
                 "cost": 15220.0
               },
               {
-                "elapsed_ms": 398.53,
+                "elapsed_ms": 318.33,
                 "cost": 15208.0
               },
               {
-                "elapsed_ms": 445.54,
+                "elapsed_ms": 351.95,
                 "cost": 15204.0
               },
               {
-                "elapsed_ms": 468.69,
+                "elapsed_ms": 368.32,
                 "cost": 15201.0
               },
               {
-                "elapsed_ms": 469.71,
+                "elapsed_ms": 369.09,
                 "cost": 15184.0
               },
               {
-                "elapsed_ms": 470.29,
+                "elapsed_ms": 369.61,
                 "cost": 15159.0
               },
               {
-                "elapsed_ms": 470.98,
+                "elapsed_ms": 370.18,
                 "cost": 15134.0
               },
               {
-                "elapsed_ms": 492.22,
+                "elapsed_ms": 385.85,
                 "cost": 15117.0
               },
               {
-                "elapsed_ms": 498.79,
+                "elapsed_ms": 390.67,
                 "cost": 15103.0
               },
               {
-                "elapsed_ms": 499.92,
+                "elapsed_ms": 391.51,
                 "cost": 15081.0
               },
               {
-                "elapsed_ms": 500.71,
+                "elapsed_ms": 392.14,
                 "cost": 14975.0
               },
               {
-                "elapsed_ms": 509.36,
+                "elapsed_ms": 397.93,
                 "cost": 14958.0
               },
               {
-                "elapsed_ms": 546.7,
+                "elapsed_ms": 427.44,
                 "cost": 14956.0
               },
               {
-                "elapsed_ms": 547.46,
+                "elapsed_ms": 428.25,
                 "cost": 14952.0
               },
               {
-                "elapsed_ms": 567.54,
+                "elapsed_ms": 442.43,
                 "cost": 14923.0
               },
               {
-                "elapsed_ms": 575.29,
+                "elapsed_ms": 449.65,
                 "cost": 14912.0
               },
               {
-                "elapsed_ms": 589.51,
+                "elapsed_ms": 463.23,
                 "cost": 14902.0
               },
               {
-                "elapsed_ms": 590.36,
+                "elapsed_ms": 464.18,
                 "cost": 14875.0
               },
               {
-                "elapsed_ms": 591.15,
+                "elapsed_ms": 464.96,
                 "cost": 14859.0
               },
               {
-                "elapsed_ms": 591.86,
+                "elapsed_ms": 465.65,
                 "cost": 14788.0
               },
               {
-                "elapsed_ms": 651.21,
+                "elapsed_ms": 519.16,
                 "cost": 14775.0
               },
               {
-                "elapsed_ms": 670.7,
+                "elapsed_ms": 534.36,
                 "cost": 14751.0
               },
               {
-                "elapsed_ms": 688.52,
+                "elapsed_ms": 550.17,
                 "cost": 14726.0
               },
               {
-                "elapsed_ms": 696.26,
+                "elapsed_ms": 557.59,
                 "cost": 14678.0
               },
               {
-                "elapsed_ms": 828.86,
+                "elapsed_ms": 686.41,
                 "cost": 14646.0
               },
               {
-                "elapsed_ms": 839.23,
+                "elapsed_ms": 696.17,
                 "cost": 14641.0
               },
               {
-                "elapsed_ms": 847.28,
+                "elapsed_ms": 704.06,
                 "cost": 14616.0
               },
               {
-                "elapsed_ms": 857.4,
+                "elapsed_ms": 713.99,
                 "cost": 14592.0
               },
               {
-                "elapsed_ms": 861.25,
+                "elapsed_ms": 717.78,
                 "cost": 14544.0
               },
               {
-                "elapsed_ms": 898.17,
+                "elapsed_ms": 752.53,
                 "cost": 14517.0
               },
               {
-                "elapsed_ms": 899.28,
+                "elapsed_ms": 753.65,
                 "cost": 14478.0
               },
               {
-                "elapsed_ms": 899.95,
+                "elapsed_ms": 754.33,
                 "cost": 14460.0
               },
               {
-                "elapsed_ms": 901.16,
+                "elapsed_ms": 755.48,
                 "cost": 14459.0
               },
               {
-                "elapsed_ms": 901.86,
+                "elapsed_ms": 756.22,
                 "cost": 14404.0
               },
               {
-                "elapsed_ms": 902.58,
+                "elapsed_ms": 756.96,
                 "cost": 14393.0
               },
               {
-                "elapsed_ms": 903.49,
+                "elapsed_ms": 757.86,
                 "cost": 14391.0
               },
               {
-                "elapsed_ms": 905.99,
+                "elapsed_ms": 760.32,
                 "cost": 14334.0
               },
               {
-                "elapsed_ms": 918.5,
+                "elapsed_ms": 771.18,
                 "cost": 14327.0
               },
               {
-                "elapsed_ms": 949.16,
+                "elapsed_ms": 801.04,
                 "cost": 14165.0
               },
               {
-                "elapsed_ms": 973.78,
+                "elapsed_ms": 825.62,
                 "cost": 13974.0
               },
               {
-                "elapsed_ms": 981.65,
+                "elapsed_ms": 833.6,
                 "cost": 13959.0
               },
               {
-                "elapsed_ms": 1052.06,
+                "elapsed_ms": 897.38,
                 "cost": 13938.0
               },
               {
-                "elapsed_ms": 1065.55,
+                "elapsed_ms": 911.34,
                 "cost": 13933.0
               },
               {
-                "elapsed_ms": 1075.06,
+                "elapsed_ms": 920.68,
                 "cost": 13905.0
               },
               {
-                "elapsed_ms": 1090.54,
+                "elapsed_ms": 934.97,
                 "cost": 13875.0
               },
               {
-                "elapsed_ms": 1093.18,
+                "elapsed_ms": 937.44,
                 "cost": 13870.0
               },
               {
-                "elapsed_ms": 1093.86,
+                "elapsed_ms": 938.1,
                 "cost": 13845.0
               },
               {
-                "elapsed_ms": 1121.11,
+                "elapsed_ms": 963.9,
                 "cost": 13811.0
               },
               {
-                "elapsed_ms": 1145.64,
+                "elapsed_ms": 988.03,
                 "cost": 13809.0
               },
               {
-                "elapsed_ms": 1146.99,
+                "elapsed_ms": 989.01,
                 "cost": 13785.0
               },
               {
-                "elapsed_ms": 1168.28,
+                "elapsed_ms": 1007.62,
                 "cost": 13756.0
               },
               {
-                "elapsed_ms": 1169.28,
+                "elapsed_ms": 1008.51,
                 "cost": 13755.0
               },
               {
-                "elapsed_ms": 1198.63,
+                "elapsed_ms": 1033.86,
                 "cost": 13730.0
               },
               {
-                "elapsed_ms": 1199.39,
+                "elapsed_ms": 1034.59,
                 "cost": 13717.0
               },
               {
-                "elapsed_ms": 1199.98,
+                "elapsed_ms": 1035.17,
                 "cost": 13553.0
               },
               {
-                "elapsed_ms": 1200.97,
+                "elapsed_ms": 1036.1,
                 "cost": 13549.0
               },
               {
-                "elapsed_ms": 1208.37,
+                "elapsed_ms": 1043.59,
                 "cost": 13544.0
               },
               {
-                "elapsed_ms": 1211.8,
+                "elapsed_ms": 1047.0,
                 "cost": 13470.0
               },
               {
-                "elapsed_ms": 1335.51,
+                "elapsed_ms": 1167.67,
                 "cost": 13463.0
               },
               {
-                "elapsed_ms": 2017.94,
+                "elapsed_ms": 1806.36,
                 "cost": 13456.0
               },
               {
-                "elapsed_ms": 2019.65,
+                "elapsed_ms": 1807.49,
                 "cost": 13452.0
               },
               {
-                "elapsed_ms": 2276.88,
+                "elapsed_ms": 2054.15,
                 "cost": 13448.0
               },
               {
-                "elapsed_ms": 2337.34,
+                "elapsed_ms": 2113.59,
                 "cost": 13442.0
               },
               {
-                "elapsed_ms": 2865.15,
+                "elapsed_ms": 2617.46,
                 "cost": 13438.0
               },
               {
-                "elapsed_ms": 2897.2,
+                "elapsed_ms": 2641.96,
                 "cost": 13431.0
               },
               {
-                "elapsed_ms": 2919.41,
+                "elapsed_ms": 2662.32,
                 "cost": 13348.0
               },
               {
-                "elapsed_ms": 2955.71,
+                "elapsed_ms": 2695.19,
                 "cost": 13334.0
+              },
+              {
+                "elapsed_ms": 2794.01,
+                "cost": 13321.0
               }
             ],
             "operator_stats": {}
@@ -3774,96 +3815,96 @@
             "final_cost": 13463.0,
             "gap_to_bks_pct": 5.617,
             "gap_to_lb_pct": 48.5,
-            "runtime_ms": 3001.076,
+            "runtime_ms": 3000.295,
             "vehicles_used": 10,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 89.78,
+                "elapsed_ms": 87.95,
                 "cost": 18122.0
               },
               {
-                "elapsed_ms": 94.75,
+                "elapsed_ms": 92.52,
                 "cost": 18090.0
               },
               {
-                "elapsed_ms": 98.28,
+                "elapsed_ms": 96.0,
                 "cost": 17693.0
               },
               {
-                "elapsed_ms": 102.95,
+                "elapsed_ms": 100.76,
                 "cost": 17677.0
               },
               {
-                "elapsed_ms": 111.33,
+                "elapsed_ms": 109.76,
                 "cost": 17478.0
               },
               {
-                "elapsed_ms": 112.21,
+                "elapsed_ms": 110.84,
                 "cost": 17359.0
               },
               {
-                "elapsed_ms": 113.41,
+                "elapsed_ms": 112.14,
                 "cost": 17337.0
               },
               {
-                "elapsed_ms": 116.55,
+                "elapsed_ms": 115.35,
                 "cost": 17301.0
               },
               {
-                "elapsed_ms": 119.57,
+                "elapsed_ms": 118.68,
                 "cost": 17299.0
               },
               {
-                "elapsed_ms": 123.2,
+                "elapsed_ms": 122.52,
                 "cost": 17286.0
               },
               {
-                "elapsed_ms": 124.75,
+                "elapsed_ms": 124.12,
                 "cost": 17284.0
               },
               {
-                "elapsed_ms": 125.8,
+                "elapsed_ms": 125.16,
                 "cost": 17283.0
               },
               {
-                "elapsed_ms": 135.04,
+                "elapsed_ms": 134.78,
                 "cost": 17275.0
               },
               {
-                "elapsed_ms": 135.86,
+                "elapsed_ms": 135.74,
                 "cost": 17259.0
               },
               {
-                "elapsed_ms": 136.45,
+                "elapsed_ms": 136.39,
                 "cost": 17234.0
               },
               {
-                "elapsed_ms": 136.97,
+                "elapsed_ms": 136.94,
                 "cost": 17219.0
               },
               {
-                "elapsed_ms": 137.42,
+                "elapsed_ms": 137.39,
                 "cost": 17188.0
               },
               {
-                "elapsed_ms": 137.9,
+                "elapsed_ms": 137.93,
                 "cost": 17118.0
               },
               {
-                "elapsed_ms": 138.84,
+                "elapsed_ms": 138.81,
                 "cost": 17103.0
               },
               {
-                "elapsed_ms": 139.85,
+                "elapsed_ms": 139.89,
                 "cost": 17101.0
               },
               {
-                "elapsed_ms": 140.94,
+                "elapsed_ms": 141.06,
                 "cost": 17080.0
               },
               {
-                "elapsed_ms": 145.17,
+                "elapsed_ms": 145.09,
                 "cost": 17075.0
               },
               {
@@ -3871,467 +3912,467 @@
                 "cost": 17031.0
               },
               {
-                "elapsed_ms": 147.35,
+                "elapsed_ms": 147.16,
                 "cost": 17029.0
               },
               {
-                "elapsed_ms": 148.05,
+                "elapsed_ms": 147.91,
                 "cost": 16977.0
               },
               {
-                "elapsed_ms": 148.62,
+                "elapsed_ms": 148.56,
                 "cost": 16939.0
               },
               {
-                "elapsed_ms": 149.34,
+                "elapsed_ms": 149.33,
                 "cost": 16913.0
               },
               {
-                "elapsed_ms": 150.31,
+                "elapsed_ms": 150.23,
                 "cost": 16786.0
               },
               {
-                "elapsed_ms": 152.42,
+                "elapsed_ms": 152.41,
                 "cost": 16610.0
               },
               {
-                "elapsed_ms": 158.59,
+                "elapsed_ms": 158.08,
                 "cost": 16598.0
               },
               {
-                "elapsed_ms": 166.49,
+                "elapsed_ms": 160.13,
                 "cost": 16592.0
               },
               {
-                "elapsed_ms": 167.44,
+                "elapsed_ms": 160.6,
                 "cost": 16494.0
               },
               {
-                "elapsed_ms": 173.77,
+                "elapsed_ms": 165.78,
                 "cost": 16488.0
               },
               {
-                "elapsed_ms": 174.7,
+                "elapsed_ms": 166.3,
                 "cost": 16467.0
               },
               {
-                "elapsed_ms": 176.87,
+                "elapsed_ms": 168.38,
                 "cost": 16451.0
               },
               {
-                "elapsed_ms": 178.88,
+                "elapsed_ms": 170.16,
                 "cost": 16388.0
               },
               {
-                "elapsed_ms": 184.76,
+                "elapsed_ms": 174.6,
                 "cost": 16372.0
               },
               {
-                "elapsed_ms": 185.86,
+                "elapsed_ms": 175.76,
                 "cost": 16334.0
               },
               {
-                "elapsed_ms": 186.56,
+                "elapsed_ms": 176.24,
                 "cost": 16286.0
               },
               {
-                "elapsed_ms": 187.62,
+                "elapsed_ms": 177.3,
                 "cost": 16264.0
               },
               {
-                "elapsed_ms": 188.5,
+                "elapsed_ms": 178.2,
                 "cost": 16221.0
               },
               {
-                "elapsed_ms": 193.82,
+                "elapsed_ms": 183.49,
                 "cost": 16213.0
               },
               {
-                "elapsed_ms": 195.16,
+                "elapsed_ms": 184.22,
                 "cost": 16211.0
               },
               {
-                "elapsed_ms": 196.21,
+                "elapsed_ms": 185.24,
                 "cost": 16209.0
               },
               {
-                "elapsed_ms": 197.24,
+                "elapsed_ms": 186.36,
                 "cost": 16156.0
               },
               {
-                "elapsed_ms": 199.02,
+                "elapsed_ms": 188.21,
                 "cost": 16121.0
               },
               {
-                "elapsed_ms": 202.7,
+                "elapsed_ms": 191.94,
                 "cost": 16119.0
               },
               {
-                "elapsed_ms": 203.75,
+                "elapsed_ms": 193.02,
                 "cost": 16117.0
               },
               {
-                "elapsed_ms": 205.12,
+                "elapsed_ms": 194.39,
                 "cost": 16097.0
               },
               {
-                "elapsed_ms": 207.28,
+                "elapsed_ms": 196.51,
                 "cost": 16026.0
               },
               {
-                "elapsed_ms": 207.83,
+                "elapsed_ms": 197.1,
                 "cost": 15990.0
               },
               {
-                "elapsed_ms": 208.57,
+                "elapsed_ms": 197.89,
                 "cost": 15944.0
               },
               {
-                "elapsed_ms": 209.09,
+                "elapsed_ms": 198.37,
                 "cost": 15922.0
               },
               {
-                "elapsed_ms": 210.17,
+                "elapsed_ms": 199.38,
                 "cost": 15893.0
               },
               {
-                "elapsed_ms": 215.83,
+                "elapsed_ms": 205.26,
                 "cost": 15830.0
               },
               {
-                "elapsed_ms": 216.34,
+                "elapsed_ms": 205.91,
                 "cost": 15766.0
               },
               {
-                "elapsed_ms": 219.3,
+                "elapsed_ms": 208.98,
                 "cost": 15722.0
               },
               {
-                "elapsed_ms": 220.29,
+                "elapsed_ms": 209.95,
                 "cost": 15706.0
               },
               {
-                "elapsed_ms": 239.07,
+                "elapsed_ms": 227.11,
                 "cost": 15582.0
               },
               {
-                "elapsed_ms": 250.16,
+                "elapsed_ms": 235.84,
                 "cost": 15570.0
               },
               {
-                "elapsed_ms": 251.8,
+                "elapsed_ms": 237.31,
                 "cost": 15569.0
               },
               {
-                "elapsed_ms": 258.87,
+                "elapsed_ms": 244.38,
                 "cost": 15568.0
               },
               {
-                "elapsed_ms": 260.37,
+                "elapsed_ms": 245.96,
                 "cost": 15565.0
               },
               {
-                "elapsed_ms": 260.94,
+                "elapsed_ms": 246.45,
                 "cost": 15557.0
               },
               {
-                "elapsed_ms": 261.6,
+                "elapsed_ms": 247.16,
                 "cost": 15545.0
               },
               {
-                "elapsed_ms": 262.49,
+                "elapsed_ms": 248.08,
                 "cost": 15544.0
               },
               {
-                "elapsed_ms": 266.88,
+                "elapsed_ms": 252.45,
                 "cost": 15506.0
               },
               {
-                "elapsed_ms": 267.6,
+                "elapsed_ms": 253.23,
                 "cost": 15505.0
               },
               {
-                "elapsed_ms": 268.64,
+                "elapsed_ms": 254.22,
                 "cost": 15433.0
               },
               {
-                "elapsed_ms": 277.69,
+                "elapsed_ms": 263.51,
                 "cost": 15431.0
               },
               {
-                "elapsed_ms": 279.86,
+                "elapsed_ms": 265.79,
                 "cost": 15427.0
               },
               {
-                "elapsed_ms": 290.36,
+                "elapsed_ms": 275.79,
                 "cost": 15416.0
               },
               {
-                "elapsed_ms": 291.0,
+                "elapsed_ms": 276.37,
                 "cost": 15390.0
               },
               {
-                "elapsed_ms": 293.74,
+                "elapsed_ms": 279.08,
                 "cost": 15376.0
               },
               {
-                "elapsed_ms": 294.48,
+                "elapsed_ms": 279.85,
                 "cost": 15364.0
               },
               {
-                "elapsed_ms": 296.61,
+                "elapsed_ms": 280.94,
                 "cost": 15363.0
               },
               {
-                "elapsed_ms": 310.88,
+                "elapsed_ms": 292.14,
                 "cost": 15359.0
               },
               {
-                "elapsed_ms": 315.02,
+                "elapsed_ms": 296.32,
                 "cost": 15248.0
               },
               {
-                "elapsed_ms": 316.25,
+                "elapsed_ms": 297.59,
                 "cost": 15234.0
               },
               {
-                "elapsed_ms": 321.88,
+                "elapsed_ms": 303.2,
                 "cost": 15232.0
               },
               {
-                "elapsed_ms": 326.34,
+                "elapsed_ms": 306.67,
                 "cost": 15220.0
               },
               {
-                "elapsed_ms": 327.26,
+                "elapsed_ms": 307.19,
                 "cost": 15208.0
               },
               {
-                "elapsed_ms": 361.37,
+                "elapsed_ms": 340.84,
                 "cost": 15204.0
               },
               {
-                "elapsed_ms": 379.87,
+                "elapsed_ms": 357.2,
                 "cost": 15201.0
               },
               {
-                "elapsed_ms": 380.5,
+                "elapsed_ms": 357.86,
                 "cost": 15184.0
               },
               {
-                "elapsed_ms": 381.06,
+                "elapsed_ms": 358.35,
                 "cost": 15159.0
               },
               {
-                "elapsed_ms": 381.55,
+                "elapsed_ms": 358.9,
                 "cost": 15134.0
               },
               {
-                "elapsed_ms": 397.37,
+                "elapsed_ms": 374.79,
                 "cost": 15117.0
               },
               {
-                "elapsed_ms": 402.2,
+                "elapsed_ms": 379.53,
                 "cost": 15103.0
               },
               {
-                "elapsed_ms": 402.99,
+                "elapsed_ms": 380.38,
                 "cost": 15081.0
               },
               {
-                "elapsed_ms": 403.47,
+                "elapsed_ms": 380.96,
                 "cost": 14975.0
               },
               {
-                "elapsed_ms": 409.38,
+                "elapsed_ms": 386.68,
                 "cost": 14958.0
               },
               {
-                "elapsed_ms": 438.71,
+                "elapsed_ms": 415.01,
                 "cost": 14956.0
               },
               {
-                "elapsed_ms": 439.35,
+                "elapsed_ms": 416.15,
                 "cost": 14952.0
               },
               {
-                "elapsed_ms": 453.96,
+                "elapsed_ms": 430.56,
                 "cost": 14923.0
               },
               {
-                "elapsed_ms": 461.3,
+                "elapsed_ms": 437.71,
                 "cost": 14912.0
               },
               {
-                "elapsed_ms": 485.77,
+                "elapsed_ms": 451.24,
                 "cost": 14902.0
               },
               {
-                "elapsed_ms": 486.96,
+                "elapsed_ms": 452.14,
                 "cost": 14875.0
               },
               {
-                "elapsed_ms": 487.74,
+                "elapsed_ms": 452.9,
                 "cost": 14859.0
               },
               {
-                "elapsed_ms": 488.43,
+                "elapsed_ms": 453.54,
                 "cost": 14788.0
               },
               {
-                "elapsed_ms": 544.0,
+                "elapsed_ms": 507.44,
                 "cost": 14775.0
               },
               {
-                "elapsed_ms": 561.69,
+                "elapsed_ms": 522.7,
                 "cost": 14751.0
               },
               {
-                "elapsed_ms": 578.87,
+                "elapsed_ms": 538.75,
                 "cost": 14726.0
               },
               {
-                "elapsed_ms": 586.5,
+                "elapsed_ms": 546.32,
                 "cost": 14678.0
               },
               {
-                "elapsed_ms": 717.0,
+                "elapsed_ms": 675.74,
                 "cost": 14646.0
               },
               {
-                "elapsed_ms": 726.75,
+                "elapsed_ms": 685.51,
                 "cost": 14641.0
               },
               {
-                "elapsed_ms": 734.71,
+                "elapsed_ms": 693.68,
                 "cost": 14616.0
               },
               {
-                "elapsed_ms": 744.45,
+                "elapsed_ms": 703.95,
                 "cost": 14592.0
               },
               {
-                "elapsed_ms": 748.46,
+                "elapsed_ms": 707.82,
                 "cost": 14544.0
               },
               {
-                "elapsed_ms": 782.98,
+                "elapsed_ms": 743.15,
                 "cost": 14517.0
               },
               {
-                "elapsed_ms": 783.97,
+                "elapsed_ms": 744.35,
                 "cost": 14478.0
               },
               {
-                "elapsed_ms": 784.54,
+                "elapsed_ms": 745.04,
                 "cost": 14460.0
               },
               {
-                "elapsed_ms": 785.72,
+                "elapsed_ms": 746.18,
                 "cost": 14459.0
               },
               {
-                "elapsed_ms": 786.44,
+                "elapsed_ms": 746.88,
                 "cost": 14404.0
               },
               {
-                "elapsed_ms": 787.21,
+                "elapsed_ms": 747.55,
                 "cost": 14393.0
               },
               {
-                "elapsed_ms": 788.09,
+                "elapsed_ms": 748.47,
                 "cost": 14391.0
               },
               {
-                "elapsed_ms": 790.53,
+                "elapsed_ms": 750.9,
                 "cost": 14334.0
               },
               {
-                "elapsed_ms": 803.11,
+                "elapsed_ms": 761.96,
                 "cost": 14327.0
               },
               {
-                "elapsed_ms": 835.8,
+                "elapsed_ms": 792.01,
                 "cost": 14165.0
               },
               {
-                "elapsed_ms": 861.09,
+                "elapsed_ms": 816.86,
                 "cost": 13974.0
               },
               {
-                "elapsed_ms": 869.09,
+                "elapsed_ms": 824.91,
                 "cost": 13959.0
               },
               {
-                "elapsed_ms": 935.26,
+                "elapsed_ms": 890.58,
                 "cost": 13938.0
               },
               {
-                "elapsed_ms": 950.56,
+                "elapsed_ms": 904.5,
                 "cost": 13933.0
               },
               {
-                "elapsed_ms": 959.99,
+                "elapsed_ms": 914.06,
                 "cost": 13905.0
               },
               {
-                "elapsed_ms": 979.39,
+                "elapsed_ms": 928.44,
                 "cost": 13875.0
               },
               {
-                "elapsed_ms": 982.07,
+                "elapsed_ms": 930.99,
                 "cost": 13870.0
               },
               {
-                "elapsed_ms": 982.65,
+                "elapsed_ms": 931.51,
                 "cost": 13845.0
               },
               {
-                "elapsed_ms": 1010.06,
+                "elapsed_ms": 957.78,
                 "cost": 13811.0
               },
               {
-                "elapsed_ms": 1035.0,
+                "elapsed_ms": 983.17,
                 "cost": 13809.0
               },
               {
-                "elapsed_ms": 1035.99,
+                "elapsed_ms": 984.15,
                 "cost": 13785.0
               },
               {
-                "elapsed_ms": 1056.56,
+                "elapsed_ms": 1003.43,
                 "cost": 13756.0
               },
               {
-                "elapsed_ms": 1057.58,
+                "elapsed_ms": 1004.38,
                 "cost": 13755.0
               },
               {
-                "elapsed_ms": 1084.16,
+                "elapsed_ms": 1030.02,
                 "cost": 13730.0
               },
               {
-                "elapsed_ms": 1085.09,
+                "elapsed_ms": 1030.68,
                 "cost": 13717.0
               },
               {
-                "elapsed_ms": 1085.56,
+                "elapsed_ms": 1031.18,
                 "cost": 13553.0
               },
               {
-                "elapsed_ms": 1086.53,
+                "elapsed_ms": 1032.12,
                 "cost": 13549.0
               },
               {
-                "elapsed_ms": 1094.13,
+                "elapsed_ms": 1039.81,
                 "cost": 13544.0
               },
               {
-                "elapsed_ms": 1097.47,
+                "elapsed_ms": 1043.27,
                 "cost": 13470.0
               },
               {
-                "elapsed_ms": 1218.45,
+                "elapsed_ms": 1164.99,
                 "cost": 13463.0
               }
             ],
@@ -4341,29 +4382,37 @@
             "metaheuristic": "OPTIGUARD_ALNS_MIP",
             "status": "FEASIBLE",
             "feasible": true,
-            "final_cost": 13095.0,
-            "gap_to_bks_pct": 2.73,
-            "gap_to_lb_pct": 44.441,
-            "runtime_ms": 1253.286,
-            "vehicles_used": 11,
+            "final_cost": 12958.0,
+            "gap_to_bks_pct": 1.655,
+            "gap_to_lb_pct": 42.93,
+            "runtime_ms": 1128.37,
+            "vehicles_used": 10,
             "within_fleet_limit": true,
             "trajectory": [
               {
-                "elapsed_ms": 32.7,
+                "elapsed_ms": 30.29,
                 "cost": 13441.0
               },
               {
-                "elapsed_ms": 66.55,
+                "elapsed_ms": 63.18,
                 "cost": 13119.0
               },
               {
-                "elapsed_ms": 193.78,
+                "elapsed_ms": 170.11,
                 "cost": 13095.0
+              },
+              {
+                "elapsed_ms": 822.27,
+                "cost": 12981.0
+              },
+              {
+                "elapsed_ms": 882.87,
+                "cost": 12958.0
               }
             ],
             "operator_stats": {
-              "iterations": 18,
-              "elite_route_pool_size": 46,
+              "iterations": 17,
+              "elite_route_pool_size": 40,
               "mip_recombined": false,
               "destroy_weights": {
                 "shaw": 1.0,
@@ -4375,12 +4424,12 @@
                 "regret_3_perturbed": 1.0
               },
               "destroy_calls": {
-                "shaw": 5,
+                "shaw": 4,
                 "worst_arc": 8,
                 "radial_zone": 5
               },
               "repair_calls": {
-                "regret_2": 9,
+                "regret_2": 8,
                 "regret_3_perturbed": 9
               }
             }
@@ -4405,6 +4454,12 @@
         "normalized_shape_w1": 0.1138,
         "ks_statistic": 0.1197,
         "ks_p_value": 0.915541,
+        "ks_p_value_formatted": "0.9155",
+        "ks_block_bootstrap_p_value": null,
+        "ks_block_bootstrap_p_value_formatted": null,
+        "ks_block_size_hours": null,
+        "ks_bootstrap_replicates": null,
+        "autocorrelation_caveat": null,
         "jensen_shannon_div": 0.0256,
         "missing_rate_baseline": 0.0,
         "missing_rate_target": 0.0,
@@ -4427,8 +4482,8 @@
         "objective_baseline": 784.0,
         "objective_target": 1462.0,
         "objective_delta_pct": 86.48,
-        "solve_time_ms_baseline": 3005.256,
-        "solve_time_ms_target": 3000.031,
+        "solve_time_ms_baseline": 3004.93,
+        "solve_time_ms_target": 2999.963,
         "solve_time_delta_pct": -0.17,
         "utilization_baseline_pct": 82.0,
         "utilization_target_pct": 92.11,
@@ -4459,7 +4514,13 @@
         "wasserstein_1": 37.4192,
         "normalized_shape_w1": 0.1143,
         "ks_statistic": 0.7261,
-        "ks_p_value": 0.0,
+        "ks_p_value": 1e-06,
+        "ks_p_value_formatted": "< 1e-6",
+        "ks_block_bootstrap_p_value": null,
+        "ks_block_bootstrap_p_value_formatted": null,
+        "ks_block_size_hours": null,
+        "ks_bootstrap_replicates": null,
+        "autocorrelation_caveat": null,
         "jensen_shannon_div": 0.4755,
         "missing_rate_baseline": 0.0,
         "missing_rate_target": 0.0,
@@ -4480,24 +4541,23 @@
       "solution_drift": {
         "method": "alns_mip",
         "objective_baseline": 1358.0,
-        "objective_target": 28154.0,
-        "objective_delta_pct": 1973.2,
-        "solve_time_ms_baseline": 1212.801,
-        "solve_time_ms_target": 1446.727,
-        "solve_time_delta_pct": 19.29,
+        "objective_target": 27630.0,
+        "objective_delta_pct": 1934.61,
+        "solve_time_ms_baseline": 1206.158,
+        "solve_time_ms_target": 1113.005,
+        "solve_time_delta_pct": -7.72,
         "utilization_baseline_pct": 92.11,
-        "utilization_target_pct": 92.54,
-        "utilization_delta_pct_pts": 0.43,
+        "utilization_target_pct": 96.1,
+        "utilization_delta_pct_pts": 3.99,
         "gap_to_bks_baseline_pct": 0.295,
-        "gap_to_bks_target_pct": 2.041,
-        "gap_to_bks_delta_pct_pts": 1.746
+        "gap_to_bks_target_pct": 0.141,
+        "gap_to_bks_delta_pct_pts": -0.154
       },
       "alerts": [
         "High demand distribution shift (PSI=4.309 >= 0.25).",
-        "Two-sample KS test rejects distribution equality (D=0.726, p=0.0000).",
+        "Two-sample KS test rejects distribution equality (D=0.726, p < 1e-6).",
         "Mean demand shifted by +266.31%.",
-        "Optimal cost shifted by +1973.20%.",
-        "Gap to BKS shifted by +1.746 pct pts."
+        "Optimal cost shifted by +1934.61%."
       ]
     }
   }

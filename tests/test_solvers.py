@@ -51,8 +51,18 @@ def test_opsd_solvers_economic_hierarchy_kkt_duality_and_physics(
     assert ortools.feasible is True
     assert ortools.status == "OPTIMAL"
     assert ortools.metrics["solver_backend"] == expected_backend
+    assert ortools.metrics["glop_status"] == "OPTIMAL"
+    assert ortools.metrics["lp_kkt_gap_eur"] <= 1e-3
     assert ortools.metrics["kkt_certified"] is True
     assert ortools.metrics["duality_gap_eur"] <= 1e-3
+    if expected_backend == "CBC+GLOP":
+        assert ortools.metrics["cbc_status"] == "OPTIMAL"
+        assert ortools.metrics["kkt_scope"] == "fixed_binary_lp_subproblem"
+        assert ortools.metrics["milp_globally_optimal"] is True
+    else:
+        assert ortools.metrics["cbc_status"] is None
+        assert ortools.metrics["kkt_scope"] == "global_convex_lp"
+        assert ortools.metrics["milp_globally_optimal"] is None
 
     assert greedy.objective_value is not None
     assert quantile.objective_value is not None
@@ -103,6 +113,44 @@ def test_opsd_solvers_economic_hierarchy_kkt_duality_and_physics(
 
     if filename == "dk_1_summer_2020.json":
         assert ortools.metrics["shadow_price_divergent_hours"] > 0
+
+
+def test_opsd_cbc_feasible_never_reported_as_globally_optimal(monkeypatch) -> None:
+    """When CBC stops at FEASIBLE, overall status must be FEASIBLE even if fixed-mode GLOP is OPTIMAL."""
+    from ortools.linear_solver import pywraplp
+
+    inst = load_opsd_instance(DATA_DIR / "opsd" / "de_lu_spring_neg_2020.json")
+    orig_create = pywraplp.Solver.CreateSolver
+
+    class _FeasibleCbcProxy:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def Solve(self):
+            real_status = self._inner.Solve()
+            assert real_status in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE)
+            return pywraplp.Solver.FEASIBLE
+
+        def __getattr__(self, name: str):
+            return getattr(self._inner, name)
+
+    def _patched_create(solver_id: str):
+        inner = orig_create(solver_id)
+        if solver_id == "CBC" and inner is not None:
+            return _FeasibleCbcProxy(inner)
+        return inner
+
+    monkeypatch.setattr(pywraplp.Solver, "CreateSolver", staticmethod(_patched_create))
+
+    res = solve_opsd(inst, method="ortools")
+    assert res.feasible is True
+    assert res.status == "FEASIBLE"
+    assert res.metrics["solver_backend"] == "CBC+GLOP"
+    assert res.metrics["cbc_status"] == "FEASIBLE"
+    assert res.metrics["glop_status"] == "OPTIMAL"
+    assert res.metrics["lp_kkt_gap_eur"] <= 1e-3
+    assert res.metrics["kkt_scope"] == "fixed_binary_lp_subproblem"
+    assert res.metrics["milp_globally_optimal"] is False
 
 
 def _assert_cvrp_routes_strictly_feasible(inst, result) -> None:
@@ -211,3 +259,55 @@ def test_cvrp_anytime_convergence_profiles_four_metaheuristics(name: str) -> Non
 
     # Best metaheuristic solution must be selected as the primary displayed route set
     assert best_res.objective_value == min(feasible_costs)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["A-n32-k5", "A-n45-k6", "A-n60-k9", "X-n101-k25", "X-n115-k10"],
+)
+def test_cvrp_lower_bounds_strictly_valid_against_bks(name: str) -> None:
+    """Verify Held-Karp k-forest LB, radial capacity LB, and max combination satisfy lower_bound <= BKS."""
+    from optiguard.alns import (
+        compute_held_karp_cvrp_lb,
+        compute_held_karp_k_forest_lb,
+        compute_radial_capacity_lb,
+    )
+    from optiguard.solver import _build_distance_matrix, _resolve_ortools_cvrp_setup
+
+    inst = load_cvrp_instance(DATA_DIR / "cvrplib" / f"{name}.vrp")
+    assert inst.bks is not None
+
+    nodes = sorted(inst.nodes, key=lambda n: n.node_id)
+    depot_idx = next(i for i, n in enumerate(nodes) if n.node_id == inst.depot_id)
+    demands = [n.demand or 0 for n in nodes]
+    dist = _build_distance_matrix(nodes)
+    target_vehicles, fixed_fleet, _, _ = _resolve_ortools_cvrp_setup(inst, demands)
+    fixed_k = target_vehicles if fixed_fleet else None
+
+    lb_hk = compute_held_karp_k_forest_lb(
+        depot_idx=depot_idx,
+        demands=demands,
+        capacity=inst.capacity,
+        dist=dist,
+        fixed_vehicles=fixed_k,
+    )
+    lb_radial = compute_radial_capacity_lb(
+        depot_idx=depot_idx,
+        demands=demands,
+        capacity=inst.capacity,
+        nodes=nodes,
+        fixed_vehicles=fixed_k,
+    )
+    lb_combined = compute_held_karp_cvrp_lb(
+        depot_idx=depot_idx,
+        demands=demands,
+        capacity=inst.capacity,
+        dist=dist,
+        fixed_vehicles=fixed_k,
+        nodes=nodes,
+    )
+
+    assert 0 < lb_hk <= inst.bks.cost
+    assert 0 < lb_radial <= inst.bks.cost
+    assert lb_combined == max(lb_hk, lb_radial)
+    assert lb_combined <= inst.bks.cost

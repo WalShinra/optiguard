@@ -98,7 +98,7 @@ export const SOLVER_IMPACT_BY_CODE: Record<string, string> = {
   OPSD_NEGATIVE_PRICE:
     "Solver remains allowed, but negative day-ahead prices create artificial energy-burning arbitrage unless CBC binary charge/discharge mutual-exclusion variables are activated before GLOP dual extraction.",
   OPSD_CAPACITY_EXCEEDED:
-    "Hourly demand exceeds installed thermal capacity, making the power balance constraint mathematically infeasible.",
+    "Hourly net load max(0, load_mw - solar_mw - wind_mw) exceeds installed thermal capacity, making the power balance constraint infeasible without unserved load.",
   CVRP_INVALID_CAPACITY:
     "Zero or negative vehicle capacity makes every customer demand constraint infeasible in OR-Tools Routing.",
   CVRP_DUPLICATE_NODE:
@@ -292,25 +292,39 @@ export function auditOpsd(instance: OpsdGateInstance): AuditReport {
     });
   }
 
-  // 5. Peak demand exceeding installed capacity
+  // 5. Peak net demand exceeding installed thermal capacity
   const cap = instance.system.installed_thermal_capacity_mw;
   const validLoads = records
     .map((r) => r.load_mw)
     .filter((v): v is number => !isMissingNumber(v));
 
-  const peakViolations = records
-    .filter((rec) => !isMissingNumber(rec.load_mw) && (rec.load_mw as number) > cap)
-    .map(
-      (rec) =>
-        `${rec.timestamp} (${(rec.load_mw as number).toFixed(1)} MW > ${cap.toFixed(1)} MW)`
-    );
+  const validNetLoads: number[] = [];
+  const peakViolations: string[] = [];
+  for (const rec of records) {
+    if (
+      isMissingNumber(rec.load_mw) ||
+      isMissingNumber(rec.solar_mw) ||
+      isMissingNumber(rec.wind_mw)
+    ) {
+      continue;
+    }
+    const renewableMw =
+      Math.max(0, rec.solar_mw as number) + Math.max(0, rec.wind_mw as number);
+    const netLoadMw = Math.max(0, (rec.load_mw as number) - renewableMw);
+    validNetLoads.push(netLoadMw);
+    if (netLoadMw > cap) {
+      peakViolations.push(
+        `${rec.timestamp} (net ${netLoadMw.toFixed(1)} MW > ${cap.toFixed(1)} MW)`
+      );
+    }
+  }
 
   if (peakViolations.length > 0) {
     findings.push({
       code: "OPSD_CAPACITY_EXCEEDED",
       severity: "ERROR",
       field: "load_mw",
-      message: `Peak demand exceeds installed capacity (${cap.toFixed(1)} MW) in ${peakViolations.length} hour(s).`,
+      message: `Peak net load exceeds installed thermal capacity (${cap.toFixed(1)} MW) in ${peakViolations.length} hour(s).`,
       count: peakViolations.length,
       samples: peakViolations.slice(0, 5),
     });
@@ -337,6 +351,8 @@ export function auditOpsd(instance: OpsdGateInstance): AuditReport {
     missing_cells: missingCells,
     negative_price_hours: negPrices.length,
     peak_load_mw: validLoads.length > 0 ? roundTo(Math.max(...validLoads), 2) : null,
+    peak_net_load_mw:
+      validNetLoads.length > 0 ? roundTo(Math.max(...validNetLoads), 2) : null,
     installed_capacity_mw: cap,
     min_price_eur_mwh:
       validPrices.length > 0 ? roundTo(Math.min(...validPrices), 2) : null,

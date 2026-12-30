@@ -33,6 +33,12 @@ export interface DataDriftMetrics {
   normalized_shape_w1?: number;
   ks_statistic?: number;
   ks_p_value?: number;
+  ks_p_value_formatted?: string;
+  ks_block_bootstrap_p_value?: number | null;
+  ks_block_bootstrap_p_value_formatted?: string | null;
+  ks_block_size_hours?: number | null;
+  ks_bootstrap_replicates?: number | null;
+  autocorrelation_caveat?: string | null;
   jensen_shannon_div?: number;
   missing_rate_baseline: number;
   missing_rate_target: number;
@@ -96,8 +102,13 @@ export interface OpsdSummaryRow {
   ortools_time_ms: number;
   battery_cycles: number | null;
   solver_backend?: string | null;
+  cbc_status?: string | null;
+  glop_status?: string | null;
+  lp_kkt_gap_eur?: number | null;
   duality_gap_eur?: number | null;
   kkt_certified?: boolean | null;
+  kkt_scope?: string | null;
+  milp_globally_optimal?: boolean | null;
 }
 
 export type CvrpMetaheuristicName =

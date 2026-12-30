@@ -32,7 +32,10 @@ from optiguard.solver import (
     solve_opsd,
 )
 
+__version__ = "1.0.0"
+
 __all__ = [
+    "__version__",
     "AuditFinding",
     "AuditReport",
     "CVRP_METAHEURISTICS",

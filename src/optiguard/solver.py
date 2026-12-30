@@ -301,6 +301,41 @@ def _solve_opsd_quantile_arb(instance: EnergyDispatchInstance) -> SolveResult:
     )
 
 
+_PYWRAPLP_STATUS_NAMES: dict[int, str] = {
+    pywraplp.Solver.OPTIMAL: "OPTIMAL",
+    pywraplp.Solver.FEASIBLE: "FEASIBLE",
+    pywraplp.Solver.INFEASIBLE: "INFEASIBLE",
+    pywraplp.Solver.UNBOUNDED: "UNBOUNDED",
+    pywraplp.Solver.ABNORMAL: "ABNORMAL",
+    pywraplp.Solver.MODEL_INVALID: "MODEL_INVALID",
+    pywraplp.Solver.NOT_SOLVED: "NOT_SOLVED",
+}
+
+_STATUS_SEVERITY_ORDER: tuple[str, ...] = (
+    "INFEASIBLE",
+    "MODEL_INVALID",
+    "ABNORMAL",
+    "UNBOUNDED",
+    "NOT_SOLVED",
+    "FEASIBLE",
+    "OPTIMAL",
+)
+
+
+def _pywraplp_status_name(status_code: int) -> str:
+    return _PYWRAPLP_STATUS_NAMES.get(status_code, "NOT_SOLVED")
+
+
+def _aggregate_solver_status(statuses: list[str]) -> str | None:
+    """Return the most restrictive status across multiple solver blocks."""
+    if not statuses:
+        return None
+    for candidate in _STATUS_SEVERITY_ORDER:
+        if candidate in statuses:
+            return candidate
+    return statuses[0]
+
+
 def _solve_opsd_window_lp(
     records: list[EnergyHourRecord],
     installed_thermal_capacity_mw: float,
@@ -311,8 +346,19 @@ def _solve_opsd_window_lp(
     enforce_terminal_soc_min: float | None,
     terminal_soc_value_eur_mwh: float,
     time_limit_s: float,
-) -> dict[str, Any] | None:
-    """Solve a single OPSD window LP/MILP+LP and extract exact duals and KKT duality gap."""
+) -> dict[str, Any]:
+    """Solve an OPSD dispatch window and return separate CBC MILP and GLOP LP statuses.
+
+    When all prices are non-negative, the model is a convex LP solved directly by GLOP,
+    and the primal-dual KKT gap certifies global optimality of that LP.
+
+    When negative prices are present, CBC first solves the MILP with binary battery
+    charge/discharge mutual-exclusion variables. GLOP then solves the continuous LP
+    subproblem with those binary modes fixed to extract hourly shadow prices and the
+    continuous LP KKT primal-dual gap. That LP KKT gap certifies optimality of the
+    fixed-mode LP subproblem only; it does not certify global MILP optimality if CBC
+    stops at FEASIBLE rather than OPTIMAL.
+    """
     n_hours = len(records)
     eta_half = math.sqrt(battery_efficiency)
     p_max = battery_max_power_mw
@@ -325,8 +371,10 @@ def _solve_opsd_window_lp(
     )
     fixed_modes: list[int] | None = None
     backend_name = "GLOP"
+    cbc_status: str | None = None
 
     if has_negative_prices:
+        backend_name = "CBC+GLOP"
         milp = pywraplp.Solver.CreateSolver("CBC") or pywraplp.Solver.CreateSolver("SCIP")
         if milp is None:
             raise RuntimeError("No MILP backend (CBC/SCIP) available in OR-Tools.")
@@ -358,10 +406,16 @@ def _solve_opsd_window_lp(
             mode_vars.append(is_ch)
 
         m_status = milp.Solve()
+        cbc_status = _pywraplp_status_name(m_status)
         if m_status not in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):
-            return None
+            return {
+                "feasible": False,
+                "backend_name": backend_name,
+                "cbc_status": cbc_status,
+                "glop_status": "NOT_SOLVED",
+                "lp_kkt_gap_eur": None,
+            }
         fixed_modes = [1 if mv.solution_value() >= 0.5 else 0 for mv in mode_vars]
-        backend_name = "CBC+GLOP"
 
     solver = pywraplp.Solver.CreateSolver("GLOP")
     if solver is None:
@@ -421,8 +475,15 @@ def _solve_opsd_window_lp(
         )
 
     status_code = solver.Solve()
+    glop_status = _pywraplp_status_name(status_code)
     if status_code not in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):
-        return None
+        return {
+            "feasible": False,
+            "backend_name": backend_name,
+            "cbc_status": cbc_status,
+            "glop_status": glop_status,
+            "lp_kkt_gap_eur": None,
+        }
 
     primal_lp_obj = float(objective.Value())
     dual_lp_obj = (
@@ -474,7 +535,10 @@ def _solve_opsd_window_lp(
         )
 
     return {
+        "feasible": True,
         "status_code": status_code,
+        "cbc_status": cbc_status,
+        "glop_status": glop_status,
         "backend_name": backend_name,
         "schedule": schedule,
         "shadow_prices": shadow_prices,
@@ -483,6 +547,7 @@ def _solve_opsd_window_lp(
         "primal_lp_obj": primal_lp_obj,
         "dual_lp_obj": dual_lp_obj,
         "duality_gap": duality_gap,
+        "lp_kkt_gap_eur": duality_gap,
     }
 
 
@@ -580,6 +645,8 @@ def _solve_opsd_rolling_mpc(
         for start in range(0, n_hours, window_hours)
     ]
     backends_used: set[str] = set()
+    cbc_statuses: list[str] = []
+    glop_statuses: list[str] = []
     max_block_duality_gap = 0.0
 
     for b_idx, block in enumerate(blocks):
@@ -606,7 +673,7 @@ def _solve_opsd_rolling_mpc(
             terminal_soc_value_eur_mwh=0.0 if is_last else terminal_val,
             time_limit_s=max(0.5, time_limit_s / max(1, len(blocks))),
         )
-        if win_res is None:
+        if not win_res["feasible"]:
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             return SolveResult(
                 domain="opsd",
@@ -617,17 +684,28 @@ def _solve_opsd_rolling_mpc(
                 objective_value=None,
                 objective_unit="EUR",
                 solve_time_ms=round(elapsed_ms, 3),
+                metrics={
+                    "solver_backend": win_res["backend_name"],
+                    "cbc_status": win_res["cbc_status"],
+                    "glop_status": win_res["glop_status"],
+                    "lp_kkt_gap_eur": None,
+                },
             )
 
         backends_used.add(win_res["backend_name"])
+        if win_res["cbc_status"] is not None:
+            cbc_statuses.append(win_res["cbc_status"])
+        glop_statuses.append(win_res["glop_status"])
         full_schedule.extend(win_res["schedule"])
         all_shadows.extend(win_res["shadow_prices"])
         divergent_total += int(win_res["divergent_shadow_hours"])
         curr_soc = float(win_res["terminal_soc"])
-        max_block_duality_gap = max(max_block_duality_gap, float(win_res["duality_gap"]))
+        max_block_duality_gap = max(max_block_duality_gap, float(win_res["lp_kkt_gap_eur"]))
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     backend_str = "CBC+GLOP" if "CBC+GLOP" in backends_used else "GLOP"
+    agg_cbc = _aggregate_solver_status(cbc_statuses)
+    agg_glop = _aggregate_solver_status(glop_statuses)
     res = _package_opsd_schedule(
         instance=instance,
         method="rolling_mpc",
@@ -636,6 +714,8 @@ def _solve_opsd_rolling_mpc(
         elapsed_ms=elapsed_ms,
         extra_metrics={
             "solver_backend": backend_str,
+            "cbc_status": agg_cbc,
+            "glop_status": agg_glop,
             "lookahead_hours": window_hours,
             "horizon_blocks": len(blocks),
             "shadow_price_min_eur_mwh": round(min(all_shadows), 4) if all_shadows else None,
@@ -644,7 +724,13 @@ def _solve_opsd_rolling_mpc(
             if all_shadows
             else None,
             "shadow_price_divergent_hours": divergent_total,
+            "lp_kkt_gap_eur": round(max_block_duality_gap, 8),
             "max_block_duality_gap_eur": round(max_block_duality_gap, 8),
+            "kkt_scope": (
+                "rolling_24h_fixed_binary_lp_subproblems"
+                if agg_cbc is not None
+                else "rolling_24h_convex_lp_blocks"
+            ),
         },
     )
     return res
@@ -654,7 +740,13 @@ def _solve_opsd_ortools(
     instance: EnergyDispatchInstance,
     time_limit_s: float = 10.0,
 ) -> SolveResult:
-    """Optimize 168h thermal dispatch and battery scheduling with OR-Tools GLOP LP and KKT duality certificate."""
+    """Optimize 168h thermal dispatch and battery scheduling with OR-Tools GLOP or CBC+GLOP.
+
+    Reports cbc_status separately from glop_status and lp_kkt_gap_eur. Overall status
+    is OPTIMAL only when GLOP is OPTIMAL and (if CBC ran due to negative prices) CBC
+    also returned OPTIMAL. When CBC stops at FEASIBLE, overall status is FEASIBLE,
+    and lp_kkt_gap_eur certifies optimality only for the fixed-binary LP subproblem.
+    """
     t0 = time.perf_counter()
     sys_cfg = instance.system
     e_max = sys_cfg.battery_capacity_mwh
@@ -673,7 +765,7 @@ def _solve_opsd_ortools(
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
-    if win_res is None:
+    if not win_res["feasible"]:
         return SolveResult(
             domain="opsd",
             instance_name=instance.name,
@@ -683,26 +775,58 @@ def _solve_opsd_ortools(
             objective_value=None,
             objective_unit="EUR",
             solve_time_ms=round(elapsed_ms, 3),
+            metrics={
+                "solver_backend": win_res["backend_name"],
+                "cbc_status": win_res["cbc_status"],
+                "glop_status": win_res["glop_status"],
+                "lp_kkt_gap_eur": None,
+                "duality_gap_eur": None,
+                "kkt_certified": False,
+                "milp_globally_optimal": False if win_res["cbc_status"] is not None else None,
+            },
         )
 
     shadow_prices: list[float] = win_res["shadow_prices"]
-    duality_gap = float(win_res["duality_gap"])
+    lp_kkt_gap = float(win_res["lp_kkt_gap_eur"])
     primal_obj = float(win_res["primal_lp_obj"])
     dual_obj = float(win_res["dual_lp_obj"])
+    cbc_status: str | None = win_res["cbc_status"]
+    glop_status: str = win_res["glop_status"]
+
+    # Never report a CBC FEASIBLE solution as globally OPTIMAL.
+    if cbc_status is not None:
+        overall_status: Literal["OPTIMAL", "FEASIBLE"] = (
+            "OPTIMAL"
+            if (cbc_status == "OPTIMAL" and glop_status == "OPTIMAL")
+            else "FEASIBLE"
+        )
+        kkt_scope = "fixed_binary_lp_subproblem"
+        milp_globally_optimal: bool | None = cbc_status == "OPTIMAL"
+    else:
+        overall_status = "OPTIMAL" if glop_status == "OPTIMAL" else "FEASIBLE"
+        kkt_scope = "global_convex_lp"
+        milp_globally_optimal = None
+
+    lp_kkt_certified = glop_status == "OPTIMAL" and lp_kkt_gap <= 1e-3
 
     res = _package_opsd_schedule(
         instance=instance,
         method="ortools",
-        status="OPTIMAL" if win_res["status_code"] == pywraplp.Solver.OPTIMAL else "FEASIBLE",
+        status=overall_status,
         schedule=win_res["schedule"],
         elapsed_ms=elapsed_ms,
         extra_metrics={
             "solver_backend": win_res["backend_name"],
+            "cbc_status": cbc_status,
+            "glop_status": glop_status,
             "lookahead_hours": len(instance.records),
             "primal_objective_eur": round(primal_obj, 2),
             "dual_objective_eur": round(dual_obj, 2),
-            "duality_gap_eur": round(duality_gap, 8),
-            "kkt_certified": duality_gap <= 1e-3,
+            "lp_kkt_gap_eur": round(lp_kkt_gap, 8),
+            "duality_gap_eur": round(lp_kkt_gap, 8),
+            "kkt_certified": lp_kkt_certified,
+            "kkt_scope": kkt_scope,
+            "milp_globally_optimal": milp_globally_optimal,
             "shadow_price_min_eur_mwh": round(min(shadow_prices), 4)
             if shadow_prices
             else None,

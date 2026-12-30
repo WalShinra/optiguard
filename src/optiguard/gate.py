@@ -189,19 +189,29 @@ def audit_opsd(instance: EnergyDispatchInstance) -> AuditReport:
             )
         )
 
-    # 5. Peak demand exceeding installed capacity
+    # 5. Peak net demand exceeding installed thermal capacity
     cap = instance.system.installed_thermal_capacity_mw
     peak_violations: list[str] = []
     valid_loads = [
         rec.load_mw for rec in records if not _is_missing(rec.load_mw)
     ]
+    valid_net_loads: list[float] = []
     for rec in records:
-        if _is_missing(rec.load_mw):
+        if (
+            _is_missing(rec.load_mw)
+            or _is_missing(rec.solar_mw)
+            or _is_missing(rec.wind_mw)
+        ):
             continue
         assert rec.load_mw is not None
-        if rec.load_mw > cap:
+        assert rec.solar_mw is not None
+        assert rec.wind_mw is not None
+        renewable_mw = max(0.0, rec.solar_mw) + max(0.0, rec.wind_mw)
+        net_load_mw = max(0.0, rec.load_mw - renewable_mw)
+        valid_net_loads.append(net_load_mw)
+        if net_load_mw > cap:
             peak_violations.append(
-                f"{rec.timestamp} ({rec.load_mw:.1f} MW > {cap:.1f} MW)"
+                f"{rec.timestamp} (net {net_load_mw:.1f} MW > {cap:.1f} MW)"
             )
     if peak_violations:
         findings.append(
@@ -210,7 +220,7 @@ def audit_opsd(instance: EnergyDispatchInstance) -> AuditReport:
                 severity="ERROR",
                 field="load_mw",
                 message=(
-                    f"Peak demand exceeds installed capacity ({cap:.1f} MW) in "
+                    f"Peak net load exceeds installed thermal capacity ({cap:.1f} MW) in "
                     f"{len(peak_violations)} hour(s)."
                 ),
                 count=len(peak_violations),
@@ -235,6 +245,7 @@ def audit_opsd(instance: EnergyDispatchInstance) -> AuditReport:
         ),
         "negative_price_hours": len(neg_prices),
         "peak_load_mw": round(max(valid_loads), 2) if valid_loads else None,
+        "peak_net_load_mw": round(max(valid_net_loads), 2) if valid_net_loads else None,
         "installed_capacity_mw": cap,
         "min_price_eur_mwh": round(min(valid_prices), 2) if valid_prices else None,
         "max_price_eur_mwh": round(max(valid_prices), 2) if valid_prices else None,

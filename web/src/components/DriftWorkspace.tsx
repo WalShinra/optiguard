@@ -652,8 +652,13 @@ export function DriftWorkspace({
         metric: "Two-Sample Kolmogorov-Smirnov (D, p-value)",
         baseline: "ECDF F_base",
         target: "ECDF F_target",
-        delta: `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (p=${(dd.ks_p_value ?? 1).toExponential(2)})`,
-        tone: (dd.ks_p_value ?? 1) < 0.01 ? "ochre" : "forest",
+        delta: dd.ks_block_bootstrap_p_value_formatted
+          ? `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (24h block p ${dd.ks_block_bootstrap_p_value_formatted.startsWith("<") ? dd.ks_block_bootstrap_p_value_formatted : `= ${dd.ks_block_bootstrap_p_value_formatted}`}, IID p ${dd.ks_p_value_formatted?.startsWith("<") ? dd.ks_p_value_formatted : `= ${dd.ks_p_value_formatted ?? (dd.ks_p_value ?? 1).toExponential(2)}`})`
+          : `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (p ${dd.ks_p_value_formatted?.startsWith("<") ? dd.ks_p_value_formatted : `= ${dd.ks_p_value_formatted ?? (dd.ks_p_value ?? 1).toExponential(2)}`})`,
+        tone:
+          (dd.ks_block_bootstrap_p_value ?? dd.ks_p_value ?? 1) < 0.05
+            ? "ochre"
+            : "forest",
       },
       {
         group: "Transport",
@@ -917,7 +922,9 @@ export function DriftWorkspace({
               {(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)}
             </div>
             <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
-              p = {(dd.ks_p_value ?? 1).toExponential(2)}
+              {dd.ks_block_bootstrap_p_value_formatted
+                ? `24h block p ${dd.ks_block_bootstrap_p_value_formatted.startsWith("<") ? dd.ks_block_bootstrap_p_value_formatted : `= ${dd.ks_block_bootstrap_p_value_formatted}`}`
+                : `p ${dd.ks_p_value_formatted?.startsWith("<") ? dd.ks_p_value_formatted : `= ${dd.ks_p_value_formatted ?? (dd.ks_p_value ?? 1).toExponential(2)}`}`}
             </p>
           </div>
 

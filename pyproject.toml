@@ -4,16 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "optiguard"
-version = "0.1.0"
+version = "1.0.0"
 description = "Pre-solve data quality gate, combinatorial optimization solvers, and drift monitoring on public datasets."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "pydantic>=2",
-    "ortools",
-    "numpy",
-    "pytest",
+    "pydantic>=2.6,<3.0",
+    "ortools>=9.10,<10.0",
+    "numpy>=1.26,<3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<10.0",
 ]
 
 [project.scripts]

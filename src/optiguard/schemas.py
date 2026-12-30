@@ -217,6 +217,12 @@ class DataDriftMetrics(BaseModel):
     normalized_shape_w1: float = 0.0
     ks_statistic: float = 0.0
     ks_p_value: float = 1.0
+    ks_p_value_formatted: str = "1.0000"
+    ks_block_bootstrap_p_value: float | None = None
+    ks_block_bootstrap_p_value_formatted: str | None = None
+    ks_block_size_hours: int | None = None
+    ks_bootstrap_replicates: int | None = None
+    autocorrelation_caveat: str | None = None
     jensen_shannon_div: float = 0.0
     missing_rate_baseline: float
     missing_rate_target: float

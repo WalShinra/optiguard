@@ -55,8 +55,8 @@ const OPSD_RULES = [
   {
     code: "OPSD_CAPACITY_EXCEEDED",
     severity: "ERROR",
-    condition: "load_mw > installed_thermal_capacity_mw",
-    impact: "Halts solver; peak demand exceeds installed thermal fleet.",
+    condition: "max(0, load_mw - solar_mw - wind_mw) > installed_thermal_capacity_mw",
+    impact: "Halts solver; peak net load exceeds installed thermal capacity.",
   },
   {
     code: "OPSD_NEGATIVE_PRICE",

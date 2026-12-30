@@ -93,24 +93,53 @@ def compute_normalized_shape_w1(
     return compute_wasserstein_1((x / mean_x).tolist(), (y / mean_y).tolist())
 
 
-def compute_ks_two_sample(
+KS_P_VALUE_FLOOR = 1e-6
+OPSD_AUTOCORRELATION_CAVEAT = (
+    "Hourly OPSD observations exhibit diurnal and serial autocorrelation; "
+    "classic IID KS p-values are anti-conservative. Use ks_block_bootstrap_p_value "
+    "(24-hour block bootstrap) for time-series inference."
+)
+
+
+def _format_threshold(threshold: float) -> str:
+    if threshold > 0.0:
+        exp = math.log10(threshold)
+        if abs(exp - round(exp)) < 1e-9:
+            return f"1e{int(round(exp))}"
+    return f"{threshold:g}"
+
+
+def format_ks_p_value(raw_p_value: float, floor: float = KS_P_VALUE_FLOOR) -> str:
+    """Format a p-value with an explicit lower-bound string instead of exact 0.0."""
+    if raw_p_value < floor:
+        return f"< {_format_threshold(floor)}"
+    if raw_p_value < 1e-4:
+        return f"{raw_p_value:.2e}"
+    return f"{raw_p_value:.4f}"
+
+
+def _ks_statistic_arrays(x_sorted: np.ndarray, y_sorted: np.ndarray) -> float:
+    knots = np.unique(np.concatenate((x_sorted, y_sorted)))
+    cdf_x = np.searchsorted(x_sorted, knots, side="right") / float(len(x_sorted))
+    cdf_y = np.searchsorted(y_sorted, knots, side="right") / float(len(y_sorted))
+    return float(np.max(np.abs(cdf_x - cdf_y)))
+
+
+def compute_ks_two_sample_with_format(
     baseline_values: list[float],
     target_values: list[float],
-) -> tuple[float, float]:
-    """Compute exact two-sample Kolmogorov-Smirnov statistic D and Stephens asymptotic p-value."""
+) -> tuple[float, float, str]:
+    """Compute two-sample KS statistic D, strictly positive Stephens p-value, and formatted string."""
     n1 = len(baseline_values)
     n2 = len(target_values)
     if n1 == 0 or n2 == 0:
-        return 0.0, 1.0
+        return 0.0, 1.0, "1.0000"
 
     x = np.sort(np.asarray(baseline_values, dtype=float))
     y = np.sort(np.asarray(target_values, dtype=float))
-    knots = np.unique(np.concatenate((x, y)))
-    cdf_x = np.searchsorted(x, knots, side="right") / float(n1)
-    cdf_y = np.searchsorted(y, knots, side="right") / float(n2)
-    d_stat = float(np.max(np.abs(cdf_x - cdf_y)))
+    d_stat = _ks_statistic_arrays(x, y)
     if d_stat <= 1e-12:
-        return 0.0, 1.0
+        return 0.0, 1.0, "1.0000"
 
     n_eff = (n1 * n2) / float(n1 + n2)
     sqrt_n = math.sqrt(n_eff)
@@ -122,8 +151,72 @@ def compute_ks_two_sample(
         p_sum += term
         if abs(term) < 1e-12:
             break
-    p_val = min(1.0, max(0.0, 2.0 * p_sum))
-    return round(d_stat, 4), round(p_val, 6)
+    p_raw = min(1.0, max(0.0, 2.0 * p_sum))
+    p_fmt = format_ks_p_value(p_raw, floor=KS_P_VALUE_FLOOR)
+    p_num = KS_P_VALUE_FLOOR if p_raw < KS_P_VALUE_FLOOR else max(KS_P_VALUE_FLOOR, round(p_raw, 6))
+    return round(d_stat, 4), p_num, p_fmt
+
+
+def compute_ks_two_sample(
+    baseline_values: list[float],
+    target_values: list[float],
+) -> tuple[float, float]:
+    """Compute two-sample Kolmogorov-Smirnov statistic D and strictly positive asymptotic p-value."""
+    d_stat, p_num, _ = compute_ks_two_sample_with_format(baseline_values, target_values)
+    return d_stat, p_num
+
+
+def compute_block_bootstrap_ks_p_value(
+    baseline_values: list[float],
+    target_values: list[float],
+    block_size: int = 24,
+    n_resamples: int = 1000,
+    seed: int = 42,
+) -> tuple[float, str]:
+    """Compute a deterministic block-bootstrap two-sample KS p-value for autocorrelated series.
+
+    Partitions each time series into contiguous non-overlapping blocks of length
+    `block_size` (24 hours for diurnal OPSD electricity series), pools all blocks
+    under the null hypothesis, resamples blocks with replacement, and evaluates the
+    conservative empirical p-value (hits + 1) / (n_resamples + 1), which is strictly
+    positive and preserves within-block autocorrelation structure.
+    """
+    n1 = len(baseline_values)
+    n2 = len(target_values)
+    if n1 == 0 or n2 == 0:
+        return 1.0, "1.0000"
+
+    x_arr = np.asarray(baseline_values, dtype=float)
+    y_arr = np.asarray(target_values, dtype=float)
+    d_obs = _ks_statistic_arrays(np.sort(x_arr), np.sort(y_arr))
+    if d_obs <= 1e-12:
+        return 1.0, "1.0000"
+
+    eff_block = max(1, min(block_size, n1, n2))
+    blocks_x = [x_arr[i : i + eff_block] for i in range(0, n1, eff_block)]
+    blocks_y = [y_arr[i : i + eff_block] for i in range(0, n2, eff_block)]
+    pooled_blocks = blocks_x + blocks_y
+    m_total = len(pooled_blocks)
+    m_x = len(blocks_x)
+    m_y = len(blocks_y)
+
+    rng = np.random.default_rng(seed)
+    hits = 0
+    for _ in range(n_resamples):
+        idx_x = rng.integers(0, m_total, size=m_x)
+        idx_y = rng.integers(0, m_total, size=m_y)
+        sample_x = np.sort(np.concatenate([pooled_blocks[int(i)] for i in idx_x]))
+        sample_y = np.sort(np.concatenate([pooled_blocks[int(i)] for i in idx_y]))
+        if _ks_statistic_arrays(sample_x, sample_y) >= d_obs - 1e-12:
+            hits += 1
+
+    p_boot = (hits + 1) / float(n_resamples + 1)
+    p_num = round(p_boot, 6)
+    if hits == 0:
+        p_fmt = f"< {_format_threshold(1.0 / n_resamples)}"
+    else:
+        p_fmt = f"{p_boot:.4f}"
+    return p_num, p_fmt
 
 
 def compute_jensen_shannon_divergence(
@@ -281,7 +374,16 @@ def _extract_opsd_data_drift(
 
     miss_base = _opsd_missing_rate(baseline)
     miss_tgt = _opsd_missing_rate(target)
-    ks_stat, ks_p = compute_ks_two_sample(base_loads, tgt_loads)
+    ks_stat, ks_p, ks_p_fmt = compute_ks_two_sample_with_format(base_loads, tgt_loads)
+    block_size_hours = 24
+    bootstrap_replicates = 1000
+    ks_bb_p, ks_bb_p_fmt = compute_block_bootstrap_ks_p_value(
+        base_loads,
+        tgt_loads,
+        block_size=block_size_hours,
+        n_resamples=bootstrap_replicates,
+        seed=42,
+    )
 
     return DataDriftMetrics(
         mean_demand_baseline=round(mean_base, 2),
@@ -295,6 +397,12 @@ def _extract_opsd_data_drift(
         normalized_shape_w1=compute_normalized_shape_w1(base_loads, tgt_loads),
         ks_statistic=ks_stat,
         ks_p_value=ks_p,
+        ks_p_value_formatted=ks_p_fmt,
+        ks_block_bootstrap_p_value=ks_bb_p,
+        ks_block_bootstrap_p_value_formatted=ks_bb_p_fmt,
+        ks_block_size_hours=block_size_hours,
+        ks_bootstrap_replicates=bootstrap_replicates,
+        autocorrelation_caveat=OPSD_AUTOCORRELATION_CAVEAT,
         jensen_shannon_div=compute_jensen_shannon_divergence(base_loads, tgt_loads),
         missing_rate_baseline=miss_base,
         missing_rate_target=miss_tgt,
@@ -331,7 +439,7 @@ def _extract_cvrp_data_drift(
 
     miss_base = _cvrp_missing_rate(baseline)
     miss_tgt = _cvrp_missing_rate(target)
-    ks_stat, ks_p = compute_ks_two_sample(base_dems, tgt_dems)
+    ks_stat, ks_p, ks_p_fmt = compute_ks_two_sample_with_format(base_dems, tgt_dems)
 
     ce_base, ecc_base, rad_base = compute_cvrp_spatial_topology(baseline)
     ce_tgt, ecc_tgt, rad_tgt = compute_cvrp_spatial_topology(target)
@@ -348,6 +456,7 @@ def _extract_cvrp_data_drift(
         normalized_shape_w1=compute_normalized_shape_w1(base_dems, tgt_dems),
         ks_statistic=ks_stat,
         ks_p_value=ks_p,
+        ks_p_value_formatted=ks_p_fmt,
         jensen_shannon_div=compute_jensen_shannon_divergence(base_dems, tgt_dems),
         missing_rate_baseline=miss_base,
         missing_rate_target=miss_tgt,
@@ -399,6 +508,10 @@ def _build_solution_drift(
     )
 
 
+def _format_p_clause(p_formatted: str) -> str:
+    return f"p {p_formatted}" if p_formatted.startswith("<") else f"p={p_formatted}"
+
+
 def _classify_drift(
     data_drift: DataDriftMetrics,
     sol_drift: SolutionDriftMetrics | None,
@@ -414,9 +527,22 @@ def _classify_drift(
         moderate = True
         alerts.append(f"Moderate demand distribution shift (PSI={data_drift.demand_psi:.3f} >= 0.10).")
 
-    if data_drift.ks_p_value < 0.01 and data_drift.ks_statistic >= 0.20:
+    if data_drift.ks_block_bootstrap_p_value is not None:
+        if data_drift.ks_block_bootstrap_p_value < 0.05 and data_drift.ks_statistic >= 0.20:
+            bb_fmt = data_drift.ks_block_bootstrap_p_value_formatted or format_ks_p_value(
+                data_drift.ks_block_bootstrap_p_value
+            )
+            iid_fmt = data_drift.ks_p_value_formatted
+            alerts.append(
+                f"Two-sample KS test rejects distribution equality "
+                f"(D={data_drift.ks_statistic:.3f}, 24h block-bootstrap {_format_p_clause(bb_fmt)}, "
+                f"IID {_format_p_clause(iid_fmt)})."
+            )
+    elif data_drift.ks_p_value < 0.01 and data_drift.ks_statistic >= 0.20:
+        iid_fmt = data_drift.ks_p_value_formatted
         alerts.append(
-            f"Two-sample KS test rejects distribution equality (D={data_drift.ks_statistic:.3f}, p={data_drift.ks_p_value:.4f})."
+            f"Two-sample KS test rejects distribution equality "
+            f"(D={data_drift.ks_statistic:.3f}, {_format_p_clause(iid_fmt)})."
         )
 
     abs_mean_delta = abs(data_drift.mean_demand_delta_pct)

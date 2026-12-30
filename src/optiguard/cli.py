@@ -375,8 +375,13 @@ def run_benchmarks(
                 "ortools_time_ms": entry["solvers"]["ortools"]["solve_time_ms"],
                 "battery_cycles": or_metrics.get("battery_cycles"),
                 "solver_backend": or_metrics.get("solver_backend"),
+                "cbc_status": or_metrics.get("cbc_status"),
+                "glop_status": or_metrics.get("glop_status"),
+                "lp_kkt_gap_eur": or_metrics.get("lp_kkt_gap_eur"),
                 "duality_gap_eur": or_metrics.get("duality_gap_eur"),
                 "kkt_certified": or_metrics.get("kkt_certified"),
+                "kkt_scope": or_metrics.get("kkt_scope"),
+                "milp_globally_optimal": or_metrics.get("milp_globally_optimal"),
             }
         )
 
