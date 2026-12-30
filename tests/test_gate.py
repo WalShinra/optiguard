@@ -82,12 +82,26 @@ def test_cvrp_real_instances_pass() -> None:
         assert report.error_count == 0
 
 
+def test_opsd_real_spring_negative_prices_returns_warn() -> None:
+    inst = load_opsd_instance(DATA_DIR / "opsd" / "de_lu_spring_neg_2020.json")
+    report = audit_opsd(inst)
+    assert report.status == "WARN"
+    assert report.error_count == 0
+    assert report.warning_count == 1
+    assert report.findings[0].code == "OPSD_NEGATIVE_PRICE"
+    assert report.summary["missing_cells"] == 0
+    assert report.summary["negative_price_hours"] == 18
+    assert report.summary["min_price_eur_mwh"] == -83.94
+
+
 def test_cvrp_detects_duplicates_over_capacity_fleet_limit_and_bad_depot() -> None:
     inst = load_cvrp_instance(DATA_DIR / "cvrplib" / "A-n32-k5.vrp")
 
-    # Case 1: duplicate node, over-capacity customer, nonzero depot demand, fleet overflow
+    # Case 1: duplicate node & coords, over-capacity customer, nonzero depot demand, fleet overflow
     bad = copy.deepcopy(inst)
-    bad.nodes.append(CvrpNode(node_id=2, x=10.0, y=10.0, demand=10))
+    bad.nodes.append(
+        CvrpNode(node_id=2, x=bad.nodes[1].x, y=bad.nodes[1].y, demand=10)
+    )
     bad.nodes[0].demand = 5  # Depot demand != 0
     bad.nodes[1].demand = bad.capacity + 25  # Customer > capacity
     bad.num_vehicles = 2  # Fleet capacity 200 < total demand
@@ -96,6 +110,8 @@ def test_cvrp_detects_duplicates_over_capacity_fleet_limit_and_bad_depot() -> No
     assert report.status == "FAIL"
     codes = {f.code for f in report.findings}
     assert "CVRP_DUPLICATE_NODE" in codes
+    assert "CVRP_DUPLICATE_COORDINATES" in codes
+    assert "CVRP_DIMENSION_MISMATCH" in codes
     assert "CVRP_NONZERO_DEPOT_DEMAND" in codes
     assert "CVRP_DEMAND_EXCEEDS_CAPACITY" in codes
     assert "CVRP_FLEET_CAPACITY_EXCEEDED" in codes
@@ -106,3 +122,80 @@ def test_cvrp_detects_duplicates_over_capacity_fleet_limit_and_bad_depot() -> No
     report2 = audit_cvrp(no_depot)
     assert report2.status == "FAIL"
     assert any(f.code == "CVRP_MISSING_DEPOT" for f in report2.findings)
+
+
+def test_python_and_typescript_gate_parity() -> None:
+    """Verify 100% finding and summary parity between Python gate.py and TypeScript dataGate.ts."""
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+
+    if shutil.which("node") is None:
+        pytest.skip("Node.js runtime not installed")
+
+    repo_root = DATA_DIR.parent.parent
+    files = [
+        DATA_DIR / "opsd" / "de_lu_summer_2020.json",
+        DATA_DIR / "opsd" / "de_lu_winter_2020.json",
+        DATA_DIR / "opsd" / "de_lu_spring_neg_2020.json",
+        DATA_DIR / "opsd" / "de_lu_raw_issues.json",
+        DATA_DIR / "opsd" / "dk_1_summer_2020.json",
+        DATA_DIR / "cvrplib" / "A-n32-k5.vrp",
+        DATA_DIR / "cvrplib" / "A-n45-k6.vrp",
+        DATA_DIR / "cvrplib" / "A-n60-k9.vrp",
+        DATA_DIR / "cvrplib" / "X-n101-k25.vrp",
+        DATA_DIR / "cvrplib" / "X-n115-k10.vrp",
+    ]
+
+    node_script = """
+import fs from "node:fs";
+import { auditGateInstance, parseUploadedFile, auditCvrp, parseVrpText } from "./web/src/lib/dataGate.ts";
+const paths = JSON.parse(process.argv[1]);
+const out = {};
+for (const p of paths) {
+  const raw = fs.readFileSync(p, "utf-8");
+  const inst = parseUploadedFile(p, raw);
+  out[p] = auditGateInstance(inst);
+}
+const rawA32 = fs.readFileSync(paths.find((p) => p.endsWith("A-n32-k5.vrp")), "utf-8");
+const dupInst = parseVrpText(rawA32, "A-n32-k5.vrp");
+dupInst.nodes.push({ ...dupInst.nodes[1] });
+out["__dup_cvrp__"] = auditCvrp(dupInst);
+console.log(JSON.stringify(out));
+"""
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", node_script, json.dumps([str(f) for f in files])],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    ts_reports = json.loads(proc.stdout)
+
+    for path in files:
+        py_inst = (
+            load_opsd_instance(path)
+            if path.suffix == ".json"
+            else load_cvrp_instance(path)
+        )
+        if hasattr(py_inst, "bks"):
+            py_inst.bks = None  # parseUploadedFile parses .vrp alone without .sol
+        py_rep = (
+            audit_opsd(py_inst)  # type: ignore[arg-type]
+            if path.suffix == ".json"
+            else audit_cvrp(py_inst)  # type: ignore[arg-type]
+        ).model_dump()
+        ts_rep = ts_reports[str(path)]
+        assert ts_rep["status"] == py_rep["status"], f"Status mismatch on {path.name}"
+        assert ts_rep["error_count"] == py_rep["error_count"]
+        assert ts_rep["warning_count"] == py_rep["warning_count"]
+        assert ts_rep["findings"] == py_rep["findings"], f"Findings mismatch on {path.name}"
+        assert ts_rep["summary"] == py_rep["summary"], f"Summary mismatch on {path.name}"
+
+    dup_py = load_cvrp_instance(DATA_DIR / "cvrplib" / "A-n32-k5.vrp")
+    dup_py.bks = None
+    dup_py.nodes.append(copy.deepcopy(dup_py.nodes[1]))
+    assert ts_reports["__dup_cvrp__"]["findings"] == audit_cvrp(dup_py).model_dump()["findings"]
+

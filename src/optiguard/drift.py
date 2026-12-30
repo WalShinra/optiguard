@@ -1,4 +1,4 @@
-"""Data and Solution Drift monitor comparing baseline and target instances."""
+"""Data, spatial topology, and solution drift monitor comparing baseline and target instances."""
 
 from __future__ import annotations
 
@@ -54,6 +54,158 @@ def compute_psi(
 
     psi = float(np.sum((tgt_pct - base_pct) * np.log(tgt_pct / base_pct)))
     return round(max(0.0, psi), 4)
+
+
+def compute_wasserstein_1(
+    baseline_values: list[float],
+    target_values: list[float],
+) -> float:
+    """Compute exact 1D Wasserstein-1 (Earth Mover's) distance via analytical ECDF integration."""
+    if not baseline_values or not target_values:
+        return 0.0
+
+    x = np.sort(np.asarray(baseline_values, dtype=float))
+    y = np.sort(np.asarray(target_values, dtype=float))
+    knots = np.sort(np.unique(np.concatenate((x, y))))
+    if len(knots) <= 1:
+        return 0.0
+
+    deltas = np.diff(knots)
+    cdf_x = np.searchsorted(x, knots[:-1], side="right") / float(len(x))
+    cdf_y = np.searchsorted(y, knots[:-1], side="right") / float(len(y))
+    w1 = float(np.sum(np.abs(cdf_x - cdf_y) * deltas))
+    return round(max(0.0, w1), 4)
+
+
+def compute_normalized_shape_w1(
+    baseline_values: list[float],
+    target_values: list[float],
+) -> float:
+    """Compute scale-invariant Wasserstein-1 distance after mean-normalizing each series."""
+    if not baseline_values or not target_values:
+        return 0.0
+    x = np.asarray(baseline_values, dtype=float)
+    y = np.asarray(target_values, dtype=float)
+    mean_x = float(np.mean(np.abs(x)))
+    mean_y = float(np.mean(np.abs(y)))
+    if mean_x < 1e-9 or mean_y < 1e-9:
+        return 0.0
+    return compute_wasserstein_1((x / mean_x).tolist(), (y / mean_y).tolist())
+
+
+def compute_ks_two_sample(
+    baseline_values: list[float],
+    target_values: list[float],
+) -> tuple[float, float]:
+    """Compute exact two-sample Kolmogorov-Smirnov statistic D and Stephens asymptotic p-value."""
+    n1 = len(baseline_values)
+    n2 = len(target_values)
+    if n1 == 0 or n2 == 0:
+        return 0.0, 1.0
+
+    x = np.sort(np.asarray(baseline_values, dtype=float))
+    y = np.sort(np.asarray(target_values, dtype=float))
+    knots = np.unique(np.concatenate((x, y)))
+    cdf_x = np.searchsorted(x, knots, side="right") / float(n1)
+    cdf_y = np.searchsorted(y, knots, side="right") / float(n2)
+    d_stat = float(np.max(np.abs(cdf_x - cdf_y)))
+    if d_stat <= 1e-12:
+        return 0.0, 1.0
+
+    n_eff = (n1 * n2) / float(n1 + n2)
+    sqrt_n = math.sqrt(n_eff)
+    lam = (sqrt_n + 0.12 + 0.11 / sqrt_n) * d_stat
+
+    p_sum = 0.0
+    for k in range(1, 101):
+        term = (-1.0 if (k % 2 == 0) else 1.0) * math.exp(-2.0 * (k * k) * (lam * lam))
+        p_sum += term
+        if abs(term) < 1e-12:
+            break
+    p_val = min(1.0, max(0.0, 2.0 * p_sum))
+    return round(d_stat, 4), round(p_val, 6)
+
+
+def compute_jensen_shannon_divergence(
+    baseline_values: list[float],
+    target_values: list[float],
+    bins: int = 10,
+) -> float:
+    """Compute symmetric base-2 Jensen-Shannon Divergence bounded strictly in [0, 1]."""
+    if len(baseline_values) < 2 or len(target_values) < 2:
+        return 0.0
+
+    base_arr = np.asarray(baseline_values, dtype=float)
+    tgt_arr = np.asarray(target_values, dtype=float)
+    combined = np.concatenate((base_arr, tgt_arr))
+    low = float(np.min(combined))
+    high = float(np.max(combined))
+    if high - low < 1e-12:
+        return 0.0
+
+    edges = np.linspace(low, high, bins + 1)
+    p_counts, _ = np.histogram(base_arr, bins=edges)
+    q_counts, _ = np.histogram(tgt_arr, bins=edges)
+
+    p = p_counts / float(p_counts.sum())
+    q = q_counts / float(q_counts.sum())
+    m = 0.5 * (p + q)
+
+    mask_p = p > 0
+    mask_q = q > 0
+    kl_pm = float(np.sum(p[mask_p] * np.log2(p[mask_p] / m[mask_p])))
+    kl_qm = float(np.sum(q[mask_q] * np.log2(q[mask_q] / m[mask_q])))
+    jsd = min(1.0, max(0.0, 0.5 * (kl_pm + kl_qm)))
+    return round(jsd, 4)
+
+
+def compute_cvrp_spatial_topology(
+    instance: CvrpInstance,
+) -> tuple[float, float, list[float]]:
+    """Return (clark_evans_R, depot_eccentricity, normalized_radial_distances) for a CVRP instance.
+
+    Clark-Evans R with Donnelly boundary correction is strictly deterministic:
+    R < 0.85 indicates spatial clustering, R ~ 1.0 uniform randomness, R > 1.15 regular dispersion.
+    """
+    customers = [n for n in instance.nodes if n.node_id != instance.depot_id]
+    depot = next((n for n in instance.nodes if n.node_id == instance.depot_id), None)
+    n_c = len(customers)
+    if n_c < 2:
+        return 1.0, 0.0, []
+
+    xs = np.array([c.x for c in customers], dtype=float)
+    ys = np.array([c.y for c in customers], dtype=float)
+    span_x = float(np.max(xs) - np.min(xs))
+    span_y = float(np.max(ys) - np.min(ys))
+    area = max(1.0, span_x * span_y)
+    perimeter = 2.0 * (span_x + span_y)
+
+    # Exact pairwise Euclidean nearest-neighbor distance
+    dx = xs[:, None] - xs[None, :]
+    dy = ys[:, None] - ys[None, :]
+    dmat = np.hypot(dx, dy)
+    np.fill_diagonal(dmat, np.inf)
+    r_obs = float(np.mean(np.min(dmat, axis=1)))
+
+    # Donnelly (1978) finite-window expected nearest-neighbor distance under CSR
+    r_exp = 0.5 * math.sqrt(area / n_c) + (0.0514 + 0.041 / math.sqrt(n_c)) * (
+        perimeter / n_c
+    )
+    clark_evans = round(r_obs / r_exp, 4) if r_exp > 1e-9 else 1.0
+
+    diag_half = max(1.0, 0.5 * math.hypot(span_x, span_y))
+    if depot is not None:
+        cx = float(np.mean(xs))
+        cy = float(np.mean(ys))
+        eccentricity = round(
+            min(1.5, math.hypot(depot.x - cx, depot.y - cy) / diag_half), 4
+        )
+        radials = (np.hypot(xs - depot.x, ys - depot.y) / diag_half).tolist()
+    else:
+        eccentricity = 0.0
+        radials = []
+
+    return clark_evans, eccentricity, radials
 
 
 def _opsd_missing_rate(instance: EnergyDispatchInstance) -> float:
@@ -129,6 +281,7 @@ def _extract_opsd_data_drift(
 
     miss_base = _opsd_missing_rate(baseline)
     miss_tgt = _opsd_missing_rate(target)
+    ks_stat, ks_p = compute_ks_two_sample(base_loads, tgt_loads)
 
     return DataDriftMetrics(
         mean_demand_baseline=round(mean_base, 2),
@@ -138,6 +291,11 @@ def _extract_opsd_data_drift(
         max_demand_target=round(max_tgt, 2),
         max_demand_delta_pct=_pct_delta(max_base, max_tgt),
         demand_psi=compute_psi(base_loads, tgt_loads),
+        wasserstein_1=compute_wasserstein_1(base_loads, tgt_loads),
+        normalized_shape_w1=compute_normalized_shape_w1(base_loads, tgt_loads),
+        ks_statistic=ks_stat,
+        ks_p_value=ks_p,
+        jensen_shannon_div=compute_jensen_shannon_divergence(base_loads, tgt_loads),
         missing_rate_baseline=miss_base,
         missing_rate_target=miss_tgt,
         missing_rate_delta=round(miss_tgt - miss_base, 4),
@@ -147,6 +305,7 @@ def _extract_opsd_data_drift(
         mean_price_baseline=round(price_base, 2),
         mean_price_target=round(price_tgt, 2),
         mean_price_delta_pct=_pct_delta(price_base, price_tgt),
+        price_wasserstein_1=compute_wasserstein_1(base_prices, tgt_prices),
     )
 
 
@@ -172,6 +331,10 @@ def _extract_cvrp_data_drift(
 
     miss_base = _cvrp_missing_rate(baseline)
     miss_tgt = _cvrp_missing_rate(target)
+    ks_stat, ks_p = compute_ks_two_sample(base_dems, tgt_dems)
+
+    ce_base, ecc_base, rad_base = compute_cvrp_spatial_topology(baseline)
+    ce_tgt, ecc_tgt, rad_tgt = compute_cvrp_spatial_topology(target)
 
     return DataDriftMetrics(
         mean_demand_baseline=round(mean_base, 2),
@@ -181,9 +344,19 @@ def _extract_cvrp_data_drift(
         max_demand_target=round(max_tgt, 2),
         max_demand_delta_pct=_pct_delta(max_base, max_tgt),
         demand_psi=compute_psi(base_dems, tgt_dems),
+        wasserstein_1=compute_wasserstein_1(base_dems, tgt_dems),
+        normalized_shape_w1=compute_normalized_shape_w1(base_dems, tgt_dems),
+        ks_statistic=ks_stat,
+        ks_p_value=ks_p,
+        jensen_shannon_div=compute_jensen_shannon_divergence(base_dems, tgt_dems),
         missing_rate_baseline=miss_base,
         missing_rate_target=miss_tgt,
         missing_rate_delta=round(miss_tgt - miss_base, 4),
+        clark_evans_baseline=ce_base,
+        clark_evans_target=ce_tgt,
+        depot_eccentricity_baseline=ecc_base,
+        depot_eccentricity_target=ecc_tgt,
+        radial_wasserstein_1=compute_wasserstein_1(rad_base, rad_tgt),
     )
 
 
@@ -241,6 +414,11 @@ def _classify_drift(
         moderate = True
         alerts.append(f"Moderate demand distribution shift (PSI={data_drift.demand_psi:.3f} >= 0.10).")
 
+    if data_drift.ks_p_value < 0.01 and data_drift.ks_statistic >= 0.20:
+        alerts.append(
+            f"Two-sample KS test rejects distribution equality (D={data_drift.ks_statistic:.3f}, p={data_drift.ks_p_value:.4f})."
+        )
+
     abs_mean_delta = abs(data_drift.mean_demand_delta_pct)
     if abs_mean_delta >= 20.0:
         high = True
@@ -267,6 +445,16 @@ def _classify_drift(
             alerts.append(
                 f"Renewable generation share shifted by {data_drift.renewable_share_delta_pct_pts:+.2f} pct pts."
             )
+
+    if (
+        data_drift.clark_evans_baseline is not None
+        and data_drift.clark_evans_target is not None
+        and abs(data_drift.clark_evans_target - data_drift.clark_evans_baseline) >= 0.15
+    ):
+        moderate = True
+        alerts.append(
+            f"Spatial clustering shifted (Clark-Evans R: {data_drift.clark_evans_baseline:.2f} -> {data_drift.clark_evans_target:.2f})."
+        )
 
     if sol_drift is not None:
         if sol_drift.objective_delta_pct is not None:
@@ -308,7 +496,7 @@ def compare_instances(
     target_result: SolveResult | None = None,
     include_solution_drift: bool = True,
 ) -> DriftReport:
-    """Compare a baseline instance against a target instance for data and solution drift."""
+    """Compare a baseline instance against a target instance for data, topology, and solution drift."""
     if baseline.domain != target.domain:
         raise ValueError(
             f"Cannot compare instances from different domains: {baseline.domain} vs {target.domain}."

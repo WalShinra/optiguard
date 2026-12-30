@@ -18,6 +18,7 @@ import { StatusBadge } from "./StatusBadge";
 const DATASET_OPTIONS: { key: OpsdInstanceKey; label: string; tag: string }[] = [
   { key: "de_lu_summer_2020", label: "DE_LU Summer", tag: "Jun 08-14" },
   { key: "de_lu_winter_2020", label: "DE_LU Winter", tag: "Jan 13-19" },
+  { key: "de_lu_spring_neg_2020", label: "DE_LU Spring Neg", tag: "Apr 20-26" },
   { key: "dk_1_summer_2020", label: "DK_1 Summer", tag: "Jun 08-14" },
   { key: "de_lu_raw_issues", label: "Raw Issues", tag: "Mar 23-29" },
 ];
@@ -32,6 +33,8 @@ interface HourlyPoint {
   price_eur_mwh: number | null;
   shadow_price_eur_mwh: number | null;
   greedy: EnergyHourSchedule | null;
+  quantile: EnergyHourSchedule | null;
+  mpc: EnergyHourSchedule | null;
   ortools: EnergyHourSchedule | null;
 }
 
@@ -100,8 +103,8 @@ function buildSegmentedPath(
 
 export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
   const [datasetKey, setDatasetKey] =
-    useState<OpsdInstanceKey>("de_lu_summer_2020");
-  const [hourIndex, setHourIndex] = useState<number>(36);
+    useState<OpsdInstanceKey>("de_lu_spring_neg_2020");
+  const [hourIndex, setHourIndex] = useState<number>(38);
   const [showSolar, setShowSolar] = useState(true);
   const [showWind, setShowWind] = useState(true);
   const [showNetLoad, setShowNetLoad] = useState(true);
@@ -126,13 +129,18 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
 
   const instance = report.instances[datasetKey];
   const isBlocked = instance.audit.status === "FAIL";
+  const isWarn = instance.audit.status === "WARN";
   const greedyRes = instance.solvers.greedy;
+  const quantileRes = instance.solvers.quantile_arb ?? null;
+  const mpcRes = instance.solvers.rolling_mpc ?? null;
   const ortoolsRes = instance.solvers.ortools;
 
   const hourlySeries: HourlyPoint[] = useMemo(() => {
     if (ortoolsRes.schedule.length > 0 && greedyRes.schedule.length > 0) {
       return ortoolsRes.schedule.map((orRow, idx) => {
         const grRow = greedyRes.schedule[idx] ?? null;
+        const quRow = quantileRes?.schedule[idx] ?? null;
+        const mpRow = mpcRes?.schedule[idx] ?? null;
         return {
           index: idx,
           timestamp: orRow.timestamp,
@@ -143,6 +151,8 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           price_eur_mwh: orRow.price_eur_mwh,
           shadow_price_eur_mwh: orRow.shadow_price_eur_mwh ?? null,
           greedy: grRow,
+          quantile: quRow,
+          mpc: mpRow,
           ortools: orRow,
         };
       });
@@ -163,10 +173,12 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
         price_eur_mwh: rec.price_eur_mwh,
         shadow_price_eur_mwh: null,
         greedy: null,
+        quantile: null,
+        mpc: null,
         ortools: null,
       };
     });
-  }, [instance, greedyRes.schedule, ortoolsRes.schedule]);
+  }, [instance, greedyRes.schedule, quantileRes, mpcRes, ortoolsRes.schedule]);
 
   const maxIndex = Math.max(0, hourlySeries.length - 1);
   const safeHourIndex = Math.min(hourIndex, maxIndex);
@@ -480,6 +492,11 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                   >
                     <span>{opt.label}</span>
                     <span className="text-[10px] text-graphite">{opt.tag}</span>
+                    {status === "WARN" && (
+                      <span className="text-[10px] font-semibold text-ochre">
+                        WARN
+                      </span>
+                    )}
                     {status === "FAIL" && (
                       <span className="text-[10px] font-semibold text-vermilion">
                         FAIL
@@ -488,7 +505,11 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                     {active && (
                       <span
                         className={`absolute inset-x-0 bottom-0 h-[2px] ${
-                          status === "FAIL" ? "bg-vermilion" : "bg-cobalt"
+                          status === "FAIL"
+                            ? "bg-vermilion"
+                            : status === "WARN"
+                              ? "bg-ochre"
+                              : "bg-cobalt"
                         }`}
                         aria-hidden="true"
                       />
@@ -507,7 +528,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
           </div>
         </div>
 
-        {/* Either Clean Single Gate Halt Banner (Raw Issues) OR Open 4-Col Metric Band */}
+        {/* Either Gate Halt Banner (FAIL) OR Optional WARN Strip + 4-Col Metric Band */}
         {isBlocked ? (
           <section
             aria-label="Pre-Solve Data Gate failure report"
@@ -532,7 +553,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             </div>
 
             <p className="mt-2 max-w-[68ch] text-sm text-graphite">
-              Both Greedy and OR-Tools stopped before dispatch because raw price
+              All dispatch solvers stopped before execution because raw price
               telemetry failed pre-solve integrity checks.
             </p>
 
@@ -602,7 +623,6 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
               })}
             </div>
 
-            {/* Quick Jump Buttons (H147, H156) */}
             {quickJumps.length > 0 && (
               <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-ink/15 pt-4">
                 <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
@@ -627,61 +647,115 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             )}
           </section>
         ) : (
-          <div className="grid grid-cols-1 gap-y-6 border-t border-ink/15 pt-6 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-ink/15">
-            <div className="lg:pr-6">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-                  OR-Tools LP Cost
-                </span>
-                <StatusBadge status={ortoolsRes.status} />
+          <div className="space-y-5">
+            {isWarn && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-ochre bg-[rgba(180,83,9,0.04)] px-4 py-3 font-mono text-xs"
+              >
+                <div className="space-y-0.5">
+                  <span className="font-semibold uppercase tracking-[0.1em] text-ochre">
+                    GATE WARN · OPSD_NEGATIVE_PRICE ({negativePriceIndices.length}{" "}
+                    HOURS, MIN{" "}
+                    {formatPriceEur(
+                      Number(instance.audit.summary.min_price_eur_mwh ?? 0)
+                    )}
+                    /MWh)
+                  </span>
+                  <p className="font-sans text-xs text-graphite">
+                    Zero missing cells. Activated{" "}
+                    <strong className="font-mono font-semibold text-ink">
+                      {String(ortoolsRes.metrics.solver_backend ?? "CBC+GLOP")}
+                    </strong>{" "}
+                    binary charge/discharge mutual exclusion before GLOP shadow
+                    price extraction.
+                  </p>
+                </div>
+                {negativePriceIndices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const minIdx = negativePriceIndices.reduce((best, idx) =>
+                        (hourlySeries[idx]?.price_eur_mwh ?? 0) <
+                        (hourlySeries[best]?.price_eur_mwh ?? 0)
+                          ? idx
+                          : best
+                      );
+                      setHourIndex(minIdx);
+                    }}
+                    className="atlas-btn px-3 py-1.5 font-mono text-[11px] font-medium text-ink"
+                  >
+                    Jump to Min Negative Price
+                  </button>
+                )}
               </div>
-              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-cobalt">
-                {formatEur(ortoolsRes.objective_value)}
-              </div>
-              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
-                LP optimal · {ortoolsRes.solve_time_ms.toFixed(1)} ms
-              </div>
-            </div>
+            )}
 
-            <div className="lg:px-6">
-              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-                Weekly Savings
+            <div className="grid grid-cols-1 gap-y-6 border-t border-ink/15 pt-6 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-ink/15">
+              <div className="lg:pr-6">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                    168h LP Oracle Cost
+                  </span>
+                  <StatusBadge status={ortoolsRes.status} />
+                </div>
+                <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-cobalt">
+                  {formatEur(ortoolsRes.objective_value)}
+                </div>
+                <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                  {String(ortoolsRes.metrics.solver_backend ?? "GLOP")} · KKT
+                  gap{" "}
+                  {Number(ortoolsRes.metrics.duality_gap_eur ?? 0).toExponential(
+                    1
+                  )}{" "}
+                  EUR
+                </div>
               </div>
-              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-forest">
-                {formatEur(instance.comparison.savings_eur)}
-              </div>
-              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
-                {instance.comparison.savings_pct !== null
-                  ? `${instance.comparison.savings_pct.toFixed(3)}% vs greedy`
-                  : "N/A"}
-              </div>
-            </div>
 
-            <div className="lg:px-6">
-              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-                Greedy Dispatch Cost
+              <div className="lg:px-6">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                  24h Day-Ahead Rolling MPC
+                </div>
+                <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
+                  {formatEur(mpcRes?.objective_value ?? null)}
+                </div>
+                <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                  VoPI regret:{" "}
+                  <strong className="font-medium text-ink">
+                    {formatEur(instance.comparison.vopi_eur ?? null)}
+                  </strong>{" "}
+                  vs 168h
+                </div>
               </div>
-              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
-                {formatEur(greedyRes.objective_value)}
-              </div>
-              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
-                No lookahead · {greedyRes.solve_time_ms.toFixed(2)} ms
-              </div>
-            </div>
 
-            <div className="lg:pl-6">
-              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-                Thermal Peak Shaving
+              <div className="lg:px-6">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                  Weekly Savings vs Greedy
+                </div>
+                <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-forest">
+                  {formatEur(instance.comparison.savings_eur)}
+                </div>
+                <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                  {instance.comparison.savings_pct !== null
+                    ? `${instance.comparison.savings_pct.toFixed(3)}% off ${formatEur(greedyRes.objective_value)}`
+                    : "N/A"}
+                </div>
               </div>
-              <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
-                {peakSummary
-                  ? `${formatNumber(peakSummary.peakShavingMw)} MW`
-                  : "N/A"}
-              </div>
-              <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
-                {peakSummary
-                  ? `${peakSummary.peakShavingPct.toFixed(2)}% off ${formatNumber(peakSummary.greedyPeakThermalMw)} MW peak`
-                  : ""}
+
+              <div className="lg:pl-6">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                  Thermal Peak Shaving
+                </div>
+                <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
+                  {peakSummary
+                    ? `${formatNumber(peakSummary.peakShavingMw)} MW`
+                    : "N/A"}
+                </div>
+                <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
+                  {peakSummary
+                    ? `${peakSummary.peakShavingPct.toFixed(2)}% off ${formatNumber(peakSummary.greedyPeakThermalMw)} MW peak`
+                    : ""}
+                </div>
               </div>
             </div>
           </div>
@@ -1257,51 +1331,77 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             </div>
 
             {currentHour?.greedy && currentHour?.ortools ? (
-              <div className="grid grid-cols-[120px_1fr] gap-4">
-                {/* Vertical Battery SoC Column Gauge */}
-                <div className="flex flex-col items-start">
-                  <div className="atlas-canvas flex h-44 w-full items-end gap-3 border border-ink/15 p-2.5">
-                    <div className="flex h-full flex-col justify-between font-mono text-[9px] tabular-nums text-graphite">
-                      <span>100%</span>
-                      <span>50%</span>
-                      <span>0%</span>
-                    </div>
+              <div className="grid grid-cols-[126px_1fr] gap-4">
+                {/* Vertical Battery SoC Column Gauge (168h LP vs 24h MPC vs Greedy) */}
+                {(() => {
+                  const mpcSoc = currentHour.mpc?.battery_soc_mwh ?? null;
+                  const mpcSocPct =
+                    mpcSoc !== null && batteryCap > 0
+                      ? Math.min(100, (100 * mpcSoc) / batteryCap)
+                      : 0;
+                  return (
+                    <div className="flex flex-col items-start">
+                      <div className="atlas-canvas flex h-44 w-full items-end gap-2 border border-ink/15 p-2.5">
+                        <div className="flex h-full flex-col justify-between font-mono text-[9px] tabular-nums text-graphite">
+                          <span>100%</span>
+                          <span>50%</span>
+                          <span>0%</span>
+                        </div>
 
-                    <div className="flex h-full flex-1 flex-col items-center justify-end">
-                      <div className="relative flex h-full w-full items-end border border-ink/20 bg-paper">
-                        <div
-                          className="atlas-bar w-full bg-cobalt"
-                          style={{ height: `${ortoolsSocPct}%` }}
-                          aria-label={`OR-Tools battery state of charge ${Math.round(ortoolsSocPct)} percent`}
-                        />
+                        <div className="flex h-full flex-1 flex-col items-center justify-end">
+                          <div className="relative flex h-full w-full items-end border border-ink/20 bg-paper">
+                            <div
+                              className="atlas-bar w-full bg-cobalt"
+                              style={{ height: `${ortoolsSocPct}%` }}
+                              aria-label={`168h LP battery state of charge ${Math.round(ortoolsSocPct)} percent`}
+                            />
+                          </div>
+                        </div>
+
+                        {currentHour.mpc && (
+                          <div className="flex h-full flex-1 flex-col items-center justify-end">
+                            <div className="relative flex h-full w-full items-end border border-ink/20 bg-paper">
+                              <div
+                                className="atlas-bar w-full bg-forest"
+                                style={{ height: `${mpcSocPct}%` }}
+                                aria-label={`24h Rolling MPC battery state of charge ${Math.round(mpcSocPct)} percent`}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex h-full w-3.5 flex-col items-center justify-end">
+                          <div className="relative flex h-full w-full items-end border border-ink/20 bg-paper">
+                            <div
+                              className="atlas-bar w-full bg-graphite"
+                              style={{ height: `${greedySocPct}%` }}
+                              aria-label={`Greedy static battery state of charge ${Math.round(greedySocPct)} percent`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-1.5 flex w-full justify-between font-mono text-[10px] tabular-nums text-graphite">
+                        <span className="font-semibold text-cobalt">
+                          LP {Math.round(ortoolsSocPct)}%
+                        </span>
+                        {currentHour.mpc && (
+                          <span className="font-semibold text-forest">
+                            MPC {Math.round(mpcSocPct)}%
+                          </span>
+                        )}
+                        <span>GR {Math.round(greedySocPct)}%</span>
                       </div>
                     </div>
-
-                    <div className="flex h-full w-4 flex-col items-center justify-end">
-                      <div className="relative flex h-full w-full items-end border border-ink/20 bg-paper">
-                        <div
-                          className="atlas-bar w-full bg-graphite"
-                          style={{ height: `${greedySocPct}%` }}
-                          aria-label={`Greedy static battery state of charge ${Math.round(greedySocPct)} percent`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-1.5 flex w-full justify-between font-mono text-[10px] tabular-nums text-graphite">
-                    <span className="font-semibold text-cobalt">
-                      OR {Math.round(ortoolsSocPct)}%
-                    </span>
-                    <span>GR {Math.round(greedySocPct)}%</span>
-                  </div>
-                </div>
+                  );
+                })()}
 
                 {/* Hourly Dispatch Comparison */}
-                <div className="flex flex-col justify-between space-y-3 font-mono text-xs tabular-nums">
+                <div className="flex flex-col justify-between space-y-2.5 font-mono text-xs tabular-nums">
                   <div className="border-l-2 border-cobalt pl-3">
                     <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-cobalt">
-                      OR-Tools LP
+                      168h LP Oracle
                     </div>
-                    <div className="mt-0.5 text-base font-semibold text-ink">
+                    <div className="mt-0.5 text-sm font-semibold text-ink">
                       {formatNumber(currentHour.ortools.thermal_mw, 0)} MW
                     </div>
                     <div className="text-[11px] text-ink">
@@ -1311,24 +1411,36 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                           ? `Disch -${formatNumber(currentHour.ortools.battery_discharge_mw, 0)} MW`
                           : "Battery idle"}
                     </div>
-                    <div className="mt-1 text-[11px] text-graphite">
-                      SoC: {formatNumber(ortoolsSoc, 0)} MWh
-                    </div>
-                    <div className="text-[11px] font-semibold text-ink">
-                      {formatEur(currentHour.ortools.hourly_cost_eur)} / hr
+                    <div className="text-[11px] text-graphite">
+                      SoC {formatNumber(ortoolsSoc, 0)} MWh ·{" "}
+                      {formatEur(currentHour.ortools.hourly_cost_eur)}/hr
                     </div>
                   </div>
 
+                  {currentHour.mpc && (
+                    <div className="border-l-2 border-forest pl-3">
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-forest">
+                        24h Day-Ahead MPC
+                      </div>
+                      <div className="mt-0.5 text-sm font-semibold text-ink">
+                        {formatNumber(currentHour.mpc.thermal_mw, 0)} MW
+                      </div>
+                      <div className="text-[11px] text-graphite">
+                        SoC {formatNumber(currentHour.mpc.battery_soc_mwh, 0)}{" "}
+                        MWh · {formatEur(currentHour.mpc.hourly_cost_eur)}/hr
+                      </div>
+                    </div>
+                  )}
+
                   <div className="border-l-2 border-ink/20 pl-3">
                     <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-graphite">
-                      Greedy Baseline
+                      Greedy (0h Lookahead)
                     </div>
-                    <div className="mt-0.5 text-base font-semibold text-ink">
+                    <div className="mt-0.5 text-sm font-semibold text-ink">
                       {formatNumber(currentHour.greedy.thermal_mw, 0)} MW
                     </div>
-                    <div className="text-[11px] text-graphite">Battery idle</div>
-                    <div className="mt-1 text-[11px] font-medium text-ink">
-                      {formatEur(currentHour.greedy.hourly_cost_eur)} / hr
+                    <div className="text-[11px] text-graphite">
+                      Idle · {formatEur(currentHour.greedy.hourly_cost_eur)}/hr
                     </div>
                   </div>
                 </div>
@@ -1347,32 +1459,73 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             )}
           </section>
 
-          {/* System Parameters */}
+          {/* 4-Regime Information Hierarchy & System Parameters */}
           <section
-            aria-label="Storage and fleet constraints"
-            className="font-mono text-xs tabular-nums"
+            aria-label="Dispatch information hierarchy and storage constraints"
+            className="space-y-4 font-mono text-xs tabular-nums"
           >
-            <h2 className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
-              System Constraints
-            </h2>
-            <dl className="grid grid-cols-2 gap-y-2">
-              <dt className="text-graphite">Thermal Cap</dt>
-              <dd className="text-right text-ink">
-                {formatNumber(instance.system.installed_thermal_capacity_mw)} MW
-              </dd>
-              <dt className="text-graphite">Battery Cap</dt>
-              <dd className="text-right text-ink">
-                {formatNumber(instance.system.battery_capacity_mwh)} MWh
-              </dd>
-              <dt className="text-graphite">Max Power</dt>
-              <dd className="text-right text-ink">
-                {formatNumber(instance.system.battery_max_power_mw)} MW
-              </dd>
-              <dt className="text-graphite">Efficiency</dt>
-              <dd className="text-right text-ink">
-                {Math.round(instance.system.battery_efficiency * 100)}%
-              </dd>
-            </dl>
+            {!isBlocked && (
+              <div className="border-b border-ink/15 pb-4">
+                <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
+                  168h Information Hierarchy
+                </h2>
+                <dl className="space-y-1.5">
+                  <div className="flex justify-between">
+                    <dt className="text-cobalt">168h LP Oracle</dt>
+                    <dd className="font-semibold text-ink">
+                      {formatEur(ortoolsRes.objective_value)}
+                    </dd>
+                  </div>
+                  {mpcRes && (
+                    <div className="flex justify-between">
+                      <dt className="text-forest">24h Rolling MPC</dt>
+                      <dd className="text-ink">
+                        {formatEur(mpcRes.objective_value)}
+                      </dd>
+                    </div>
+                  )}
+                  {quantileRes && (
+                    <div className="flex justify-between">
+                      <dt className="text-ochre">Causal Quantile Arb</dt>
+                      <dd className="text-ink">
+                        {formatEur(quantileRes.objective_value)}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <dt className="text-graphite">Greedy No-Battery</dt>
+                    <dd className="text-graphite">
+                      {formatEur(greedyRes.objective_value)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
+            <div>
+              <h2 className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
+                System Constraints
+              </h2>
+              <dl className="grid grid-cols-2 gap-y-2">
+                <dt className="text-graphite">Thermal Cap</dt>
+                <dd className="text-right text-ink">
+                  {formatNumber(instance.system.installed_thermal_capacity_mw)}{" "}
+                  MW
+                </dd>
+                <dt className="text-graphite">Battery Cap</dt>
+                <dd className="text-right text-ink">
+                  {formatNumber(instance.system.battery_capacity_mwh)} MWh
+                </dd>
+                <dt className="text-graphite">Max Power</dt>
+                <dd className="text-right text-ink">
+                  {formatNumber(instance.system.battery_max_power_mw)} MW
+                </dd>
+                <dt className="text-graphite">Efficiency</dt>
+                <dd className="text-right text-ink">
+                  {Math.round(instance.system.battery_efficiency * 100)}%
+                </dd>
+              </dl>
+            </div>
           </section>
         </aside>
       </div>

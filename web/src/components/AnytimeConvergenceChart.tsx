@@ -13,6 +13,7 @@ interface AnytimeConvergenceChartProps {
 }
 
 const META_ORDER: CvrpMetaheuristicName[] = [
+  "OPTIGUARD_ALNS_MIP",
   "GUIDED_LOCAL_SEARCH",
   "SIMULATED_ANNEALING",
   "TABU_SEARCH",
@@ -22,16 +23,22 @@ const META_STYLE: Record<
   CvrpMetaheuristicName,
   { label: string; shortLabel: string; color: string; dash?: string }
 > = {
+  OPTIGUARD_ALNS_MIP: {
+    label: "OptiGuard ALNS-MIP",
+    shortLabel: "ALNS-MIP",
+    color: "#6D28D9",
+  },
   GUIDED_LOCAL_SEARCH: {
     label: "Guided Local Search",
     shortLabel: "GLS",
     color: "#1D4ED8",
+    dash: "8 3",
   },
   SIMULATED_ANNEALING: {
     label: "Simulated Annealing",
     shortLabel: "SA",
     color: "#B45309",
-    dash: "6 3",
+    dash: "5 3",
   },
   TABU_SEARCH: {
     label: "Tabu Search",
@@ -615,6 +622,65 @@ export function AnytimeConvergenceChart({
           </tbody>
         </table>
       </div>
+
+      {/* ALNS Adaptive Operator Weights & Route-Pool MILP Telemetry */}
+      {profile.metaheuristics.OPTIGUARD_ALNS_MIP?.operator_stats && (
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-ink/15 pt-3 font-mono text-[11px] tabular-nums text-graphite">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="font-semibold uppercase tracking-[0.08em] text-ink">
+              ALNS-MIP Telemetry:
+            </span>
+            <span>
+              Iters:{" "}
+              <strong className="text-ink">
+                {formatNumber(
+                  profile.metaheuristics.OPTIGUARD_ALNS_MIP.operator_stats
+                    .iterations ?? 0
+                )}
+              </strong>
+            </span>
+            <span>
+              Elite Route Pool:{" "}
+              <strong className="text-ink">
+                {formatNumber(
+                  profile.metaheuristics.OPTIGUARD_ALNS_MIP.operator_stats
+                    .elite_route_pool_size ?? 0
+                )}{" "}
+                routes
+              </strong>
+            </span>
+            <span>
+              Set-Partitioning MIP:{" "}
+              <strong
+                className={
+                  profile.metaheuristics.OPTIGUARD_ALNS_MIP.operator_stats
+                    .mip_recombined
+                    ? "text-forest"
+                    : "text-ink"
+                }
+              >
+                {profile.metaheuristics.OPTIGUARD_ALNS_MIP.operator_stats
+                  .mip_recombined
+                  ? "RECOMBINED NEW INCUMBENT"
+                  : "VERIFIED POOL"}
+              </strong>
+            </span>
+          </div>
+
+          {profile.held_karp_lb !== null && profile.held_karp_lb !== undefined && (
+            <div>
+              Held-Karp + Radial LB:{" "}
+              <strong className="text-ink">
+                {formatNumber(profile.held_karp_lb)}
+              </strong>{" "}
+              ≤ BKS{" "}
+              <strong className="text-ink">
+                {formatNumber(profile.bks_cost)}
+              </strong>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

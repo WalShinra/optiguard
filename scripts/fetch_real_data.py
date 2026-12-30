@@ -76,6 +76,15 @@ OPSD_WINDOWS: dict[str, dict[str, str]] = {
         "end": "2020-01-19T23:00:00Z",
         "description": "One full winter week (168h) in DE_LU bidding zone, January 2020.",
     },
+    "de_lu_spring_neg_2020": {
+        "region": "DE_LU",
+        "start": "2020-04-20T00:00:00Z",
+        "end": "2020-04-26T23:00:00Z",
+        "description": (
+            "One full spring week (168h) in DE_LU bidding zone, April 2020, with zero "
+            "missing values and 18 real negative day-ahead prices down to -83.94 EUR/MWh."
+        ),
+    },
     "de_lu_raw_issues": {
         "region": "DE_LU",
         "start": "2020-03-23T00:00:00Z",

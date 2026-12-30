@@ -64,6 +64,7 @@ def test_cli_drift_subcommand(capsys) -> None:
 
 
 def test_cli_benchmark_writes_expected_reports(tmp_path: Path, capsys) -> None:
+    summary_md = tmp_path / "step_summary.md"
     rc = main(
         [
             "benchmark",
@@ -72,45 +73,85 @@ def test_cli_benchmark_writes_expected_reports(tmp_path: Path, capsys) -> None:
             "--data-dir",
             str(DATA_DIR),
             "--time-limit",
-            "0.5",
+            "0.4",
+            "--summary-md",
+            str(summary_md),
         ]
     )
     assert rc == 0
     written = json.loads(capsys.readouterr().out)
-    assert set(written.keys()) == {"benchmarks", "opsd_report", "cvrp_report"}
+    assert set(written.keys()) == {
+        "benchmarks",
+        "opsd_report",
+        "cvrp_report",
+        "provenance",
+        "summary_md",
+    }
 
     benchmarks = json.loads((tmp_path / "benchmarks.json").read_text(encoding="utf-8"))
     opsd_report = json.loads((tmp_path / "opsd_report.json").read_text(encoding="utf-8"))
     cvrp_report = json.loads((tmp_path / "cvrp_report.json").read_text(encoding="utf-8"))
+    provenance = json.loads((tmp_path / "provenance.json").read_text(encoding="utf-8"))
+    md_text = summary_md.read_text(encoding="utf-8")
 
-    assert len(benchmarks["opsd"]["summary"]) == 4
+    assert len(benchmarks["opsd"]["summary"]) == 5
     assert len(benchmarks["cvrp"]["summary"]) == 5
-    assert "de_lu_summer_2020" in opsd_report["instances"]
-    assert "dk_1_summer_2020" in opsd_report["instances"]
-    assert opsd_report["cross_country_drift"]["baseline_name"] == "de_lu_summer_2020"
-    assert opsd_report["cross_country_drift"]["target_name"] == "dk_1_summer_2020"
-    assert benchmarks["opsd"]["cross_country_drift"]["status"] == "HIGH_DRIFT"
+    assert "de_lu_spring_neg_2020" in opsd_report["instances"]
+    assert opsd_report["instances"]["de_lu_spring_neg_2020"]["audit"]["status"] == "WARN"
+    assert (
+        opsd_report["instances"]["de_lu_spring_neg_2020"]["solvers"]["ortools"]["metrics"][
+            "solver_backend"
+        ]
+        == "CBC+GLOP"
+    )
+    assert provenance["gate_specification"]["opsd_rules"] == 9
+    assert provenance["gate_specification"]["cvrp_rules"] == 10
+    assert provenance["gate_specification"]["synthetic_data_used"] is False
+    assert len(provenance["dataset_checksums"]) == 15
+    assert "OptiGuard ALNS-MIP" in md_text
+    assert "24h MPC (EUR)" in md_text
 
-    for opsd_key in ("de_lu_summer_2020", "de_lu_winter_2020", "dk_1_summer_2020"):
-        schedule = opsd_report["instances"][opsd_key]["solvers"]["ortools"]["schedule"]
+    for opsd_key in (
+        "de_lu_summer_2020",
+        "de_lu_winter_2020",
+        "de_lu_spring_neg_2020",
+        "dk_1_summer_2020",
+    ):
+        solvers = opsd_report["instances"][opsd_key]["solvers"]
+        assert set(solvers.keys()) == {"greedy", "quantile_arb", "rolling_mpc", "ortools"}
+        schedule = solvers["ortools"]["schedule"]
         assert len(schedule) == 168
         assert all(step["shadow_price_eur_mwh"] is not None for step in schedule)
 
     expected_cvrp = ["A-n32-k5", "A-n45-k6", "A-n60-k9", "X-n101-k25", "X-n115-k10"]
-    expected_metas = {"GUIDED_LOCAL_SEARCH", "SIMULATED_ANNEALING", "TABU_SEARCH"}
+    expected_metas = {
+        "GUIDED_LOCAL_SEARCH",
+        "SIMULATED_ANNEALING",
+        "TABU_SEARCH",
+        "OPTIGUARD_ALNS_MIP",
+    }
+    ortools_metas = {"GUIDED_LOCAL_SEARCH", "SIMULATED_ANNEALING", "TABU_SEARCH"}
     assert set(benchmarks["cvrp"]["convergence_profiles"].keys()) == set(expected_cvrp)
     for name in expected_cvrp:
-        assert name in cvrp_report["instances"]
-        assert len(cvrp_report["instances"][name]["solvers"]["ortools"]["routes"]) > 0
+        entry = cvrp_report["instances"][name]
+        assert set(entry["solvers"].keys()) == {
+            "greedy",
+            "local_search",
+            "ortools",
+            "alns_mip",
+        }
+        assert entry["held_karp_lb"] <= entry["bks"]["cost"]
         profile = benchmarks["cvrp"]["convergence_profiles"][name]
         assert set(profile["metaheuristics"].keys()) == expected_metas
         assert profile["best_metaheuristic"] in expected_metas
-        best_cost = min(
-            mp["final_cost"]
-            for mp in profile["metaheuristics"].values()
-            if mp["feasible"] and mp["final_cost"] is not None
+        assert profile["best_ortools_metaheuristic"] in ortools_metas
+        best_or_cost = min(
+            profile["metaheuristics"][m]["final_cost"]
+            for m in ortools_metas
+            if profile["metaheuristics"][m]["feasible"]
         )
-        assert cvrp_report["instances"][name]["solvers"]["ortools"]["objective_value"] == best_cost
-    assert len(cvrp_report["instances"]["A-n32-k5"]["nodes"]) == 32
-    assert len(cvrp_report["instances"]["X-n101-k25"]["nodes"]) == 101
-    assert len(cvrp_report["instances"]["X-n115-k10"]["nodes"]) == 115
+        assert entry["solvers"]["ortools"]["objective_value"] == best_or_cost
+        assert (
+            entry["solvers"]["alns_mip"]["objective_value"]
+            == profile["metaheuristics"]["OPTIGUARD_ALNS_MIP"]["final_cost"]
+        )

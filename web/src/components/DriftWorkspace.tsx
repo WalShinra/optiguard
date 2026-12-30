@@ -4,16 +4,23 @@ import { useMemo, useState } from "react";
 import type { CvrpReportData, DriftReport, OpsdReportData } from "@/lib/types";
 import {
   buildAlignedHistogram,
+  buildEmpiricalEcdfComparison,
   computePsiGaugePct,
+  formatCompact,
   formatEur,
   formatGapPct,
   formatNumber,
   formatSigned,
+  type EcdfComparison,
   type HistogramBin,
 } from "@/lib/metrics";
 import { StatusBadge } from "./StatusBadge";
 
-type DriftDomainTab = "opsd" | "opsd_cross_country" | "cvrp";
+type DriftDomainTab =
+  | "opsd"
+  | "opsd_cross_country"
+  | "cvrp"
+  | "cvrp_topology";
 
 interface DriftWorkspaceProps {
   opsdReport: OpsdReportData;
@@ -21,7 +28,7 @@ interface DriftWorkspaceProps {
 }
 
 interface ComparisonRow {
-  group: "Input" | "Solver";
+  group: "Input" | "Transport" | "Topology" | "Solver";
   metric: string;
   baseline: string;
   target: string;
@@ -80,7 +87,7 @@ function OverlaidDistributionChart({
               className="h-2.5 w-2.5 border border-ochre bg-ochre/25"
               aria-hidden="true"
             />
-            {targetLabel} (Shifted)
+            {targetLabel} (Target)
           </span>
         </div>
       </div>
@@ -141,7 +148,6 @@ function OverlaidDistributionChart({
                   fill={isHovered ? "#F6F3EC" : "transparent"}
                 />
 
-                {/* Baseline distribution bar in Cobalt */}
                 {bH > 0 && (
                   <rect
                     x={barX}
@@ -161,7 +167,6 @@ function OverlaidDistributionChart({
                   </rect>
                 )}
 
-                {/* Target shifted distribution bar in Ochre */}
                 {tH > 0 && (
                   <rect
                     x={barX + 5}
@@ -235,6 +240,186 @@ function OverlaidDistributionChart({
             Hover any bin to inspect exact baseline and target frequencies.
           </span>
         )}
+      </div>
+    </section>
+  );
+}
+
+function EmpiricalEcdfTransportChart({
+  title,
+  baselineLabel,
+  targetLabel,
+  unit,
+  ecdf,
+}: {
+  title: string;
+  baselineLabel: string;
+  targetLabel: string;
+  unit: string;
+  ecdf: EcdfComparison;
+}) {
+  const W = 720;
+  const H = 260;
+  const PAD_L = 44;
+  const PAD_R = 18;
+  const PAD_T = 20;
+  const PAD_B = 42;
+  const plotW = W - PAD_L - PAD_R;
+  const plotH = H - PAD_T - PAD_B;
+  const spanX = ecdf.maxX - ecdf.minX || 1;
+
+  const xFor = (v: number) => PAD_L + ((v - ecdf.minX) / spanX) * plotW;
+  const yFor = (cdf: number) => PAD_T + plotH - cdf * plotH;
+
+  const basePath = ecdf.points
+    .map(
+      (pt, i) =>
+        `${i === 0 ? "M" : "L"}${xFor(pt.x).toFixed(1)},${yFor(pt.baselineCdf).toFixed(1)}`
+    )
+    .join(" ");
+  const tgtPath = ecdf.points
+    .map(
+      (pt, i) =>
+        `${i === 0 ? "M" : "L"}${xFor(pt.x).toFixed(1)},${yFor(pt.targetCdf).toFixed(1)}`
+    )
+    .join(" ");
+  const w1Area =
+    ecdf.points.length > 1
+      ? `${basePath} ${ecdf.points
+          .slice()
+          .reverse()
+          .map(
+            (pt) => `L${xFor(pt.x).toFixed(1)},${yFor(pt.targetCdf).toFixed(1)}`
+          )
+          .join(" ")} Z`
+      : "";
+
+  const ksX = xFor(ecdf.ksX);
+  const ksY1 = yFor(ecdf.ksBaselineCdf);
+  const ksY2 = yFor(ecdf.ksTargetCdf);
+
+  return (
+    <section className="flex flex-col border-t border-ink/80 pt-4">
+      <div className="mb-3 space-y-1.5">
+        <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+          {title}
+        </h3>
+        <div className="flex flex-wrap items-center gap-5 font-mono text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-cobalt">
+            <span
+              className="h-0.5 w-3.5 border-t-2 border-dashed border-cobalt"
+              aria-hidden="true"
+            />
+            {baselineLabel} ECDF
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-ochre">
+            <span className="h-0.5 w-3.5 bg-ochre" aria-hidden="true" />
+            {targetLabel} ECDF
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-graphite">
+            <span className="h-2.5 w-2.5 bg-ochre/20" aria-hidden="true" />
+            Shaded W1 Area
+          </span>
+        </div>
+      </div>
+
+      <div className="atlas-canvas border-y border-ink/15 py-2">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label={`${title} showing empirical cumulative distributions, Wasserstein-1 area ${ecdf.wasserstein1.toFixed(2)} ${unit}, and KS statistic ${ecdf.ksStatistic.toFixed(3)}`}
+          className="h-auto w-full"
+        >
+          {[0, 0.25, 0.5, 0.75, 1].map((lv) => {
+            const y = yFor(lv);
+            return (
+              <g key={lv}>
+                <line
+                  x1={PAD_L}
+                  y1={y}
+                  x2={PAD_L + plotW}
+                  y2={y}
+                  stroke="#151412"
+                  strokeOpacity={lv === 0 ? 0.45 : 0.08}
+                  strokeWidth={1}
+                />
+                <text
+                  x={PAD_L - 8}
+                  y={y + 3}
+                  textAnchor="end"
+                  className="fill-graphite font-mono text-[10px]"
+                >
+                  {Math.round(lv * 100)}%
+                </text>
+              </g>
+            );
+          })}
+
+          {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+            const v = ecdf.minX + frac * spanX;
+            const x = xFor(v);
+            return (
+              <text
+                key={frac}
+                x={x}
+                y={PAD_T + plotH + 18}
+                textAnchor="middle"
+                className="fill-graphite font-mono text-[10px]"
+              >
+                {formatCompact(v)}
+              </text>
+            );
+          })}
+
+          {w1Area && <path d={w1Area} fill="rgba(180, 83, 9, 0.14)" />}
+          {basePath && (
+            <path
+              d={basePath}
+              fill="none"
+              stroke="#1D4ED8"
+              strokeWidth={1.8}
+              strokeDasharray="5 3"
+            />
+          )}
+          {tgtPath && (
+            <path
+              d={tgtPath}
+              fill="none"
+              stroke="#B45309"
+              strokeWidth={2}
+            />
+          )}
+
+          {/* Kolmogorov-Smirnov Supremum Segment */}
+          <line
+            x1={ksX}
+            y1={ksY1}
+            x2={ksX}
+            y2={ksY2}
+            stroke="#151412"
+            strokeWidth={1.5}
+            strokeDasharray="2 2"
+          />
+          <circle cx={ksX} cy={ksY1} r={3} fill="#1D4ED8" />
+          <circle cx={ksX} cy={ksY2} r={3} fill="#B45309" />
+        </svg>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/15 py-2.5 font-mono text-[11px] tabular-nums text-graphite">
+        <span>
+          Wasserstein-1:{" "}
+          <strong className="font-semibold text-ink">
+            {formatNumber(ecdf.wasserstein1, ecdf.wasserstein1 >= 100 ? 1 : 2)}{" "}
+            {unit}
+          </strong>
+        </span>
+        <span>
+          KS Supremum:{" "}
+          <strong className="font-semibold text-ink">
+            D = {ecdf.ksStatistic.toFixed(3)}
+          </strong>{" "}
+          at {formatCompact(ecdf.ksX)} {unit}
+        </span>
       </div>
     </section>
   );
@@ -325,120 +510,158 @@ export function DriftWorkspace({
 }: DriftWorkspaceProps) {
   const [domain, setDomain] = useState<DriftDomainTab>("opsd");
   const hasCrossCountry = Boolean(opsdReport.cross_country_drift);
+  const hasTopologyDrift = Boolean(cvrpReport.topology_drift);
 
   const isOpsdDomain = domain === "opsd" || domain === "opsd_cross_country";
 
   const activeDrift: DriftReport =
-    domain === "cvrp"
-      ? cvrpReport.drift
-      : domain === "opsd_cross_country" && opsdReport.cross_country_drift
-        ? opsdReport.cross_country_drift
-        : opsdReport.drift;
+    domain === "cvrp_topology" && cvrpReport.topology_drift
+      ? cvrpReport.topology_drift
+      : domain === "cvrp"
+        ? cvrpReport.drift
+        : domain === "opsd_cross_country" && opsdReport.cross_country_drift
+          ? opsdReport.cross_country_drift
+          : opsdReport.drift;
 
-  const opsdLoadBins = useMemo(() => {
-    const summerLoads =
-      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
-        (r) => r.load_mw
-      );
-    const winterLoads =
-      opsdReport.instances.de_lu_winter_2020.solvers.ortools.schedule.map(
-        (r) => r.load_mw
-      );
-    return buildAlignedHistogram(summerLoads, winterLoads, { binCount: 8 });
-  }, [opsdReport]);
+  const seriesPair = useMemo(() => {
+    if (domain === "opsd") {
+      return {
+        baselineLabel: "DE_LU Summer 2020",
+        targetLabel: "DE_LU Winter 2020",
+        unit: "MW",
+        histTitle: "Hourly Grid Load Distribution (MW)",
+        ecdfTitle: "Empirical Load ECDF & Wasserstein-1 Transport (MW)",
+        baseVals:
+          opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
+            (r) => r.load_mw
+          ),
+        tgtVals:
+          opsdReport.instances.de_lu_winter_2020.solvers.ortools.schedule.map(
+            (r) => r.load_mw
+          ),
+      };
+    }
+    if (domain === "opsd_cross_country") {
+      return {
+        baselineLabel: "DE_LU Summer",
+        targetLabel: "DK_1 Summer",
+        unit: "MW",
+        histTitle: "Cross-Country Grid Load Distribution (MW)",
+        ecdfTitle: "Cross-Country Load ECDF & Scale Shift (MW)",
+        baseVals:
+          opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
+            (r) => r.load_mw
+          ),
+        tgtVals:
+          opsdReport.instances.dk_1_summer_2020?.solvers.ortools.schedule.map(
+            (r) => r.load_mw
+          ) ?? [],
+      };
+    }
+    if (domain === "cvrp_topology") {
+      const a60 = cvrpReport.instances["A-n60-k9"];
+      const x101 = cvrpReport.instances["X-n101-k25"];
+      return {
+        baselineLabel: "A-n60-k9 (Set A)",
+        targetLabel: "X-n101-k25 (Set X)",
+        unit: "units",
+        histTitle: "Customer Demand Distribution: Set A vs Set X",
+        ecdfTitle: "Customer Demand ECDF & Wasserstein-1 Shift",
+        baseVals: a60.nodes
+          .filter((n) => n.node_id !== a60.depot_id)
+          .map((n) => n.demand),
+        tgtVals: x101.nodes
+          .filter((n) => n.node_id !== x101.depot_id)
+          .map((n) => n.demand),
+      };
+    }
+    const a32 = cvrpReport.instances["A-n32-k5"];
+    const a60 = cvrpReport.instances["A-n60-k9"];
+    return {
+      baselineLabel: "A-n32-k5",
+      targetLabel: "A-n60-k9",
+      unit: "units",
+      histTitle: "Customer Demand Distribution (Units)",
+      ecdfTitle: "Customer Demand ECDF & Wasserstein-1 Transport",
+      baseVals: a32.nodes
+        .filter((n) => n.node_id !== a32.depot_id)
+        .map((n) => n.demand),
+      tgtVals: a60.nodes
+        .filter((n) => n.node_id !== a60.depot_id)
+        .map((n) => n.demand),
+    };
+  }, [domain, opsdReport, cvrpReport]);
 
-  const opsdPriceBins = useMemo(() => {
-    const summerPrices =
-      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
-        (r) => r.price_eur_mwh
-      );
-    const winterPrices =
-      opsdReport.instances.de_lu_winter_2020.solvers.ortools.schedule.map(
-        (r) => r.price_eur_mwh
-      );
-    return buildAlignedHistogram(summerPrices, winterPrices, {
-      binCount: 8,
-      unitPrefix: "€",
-    });
-  }, [opsdReport]);
+  const activeBins = useMemo(
+    () =>
+      buildAlignedHistogram(seriesPair.baseVals, seriesPair.tgtVals, {
+        binCount: 8,
+      }),
+    [seriesPair]
+  );
 
-  const crossCountryLoadBins = useMemo(() => {
-    const deLoads =
-      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
-        (r) => r.load_mw
-      );
-    const dkLoads =
-      opsdReport.instances.dk_1_summer_2020?.solvers.ortools.schedule.map(
-        (r) => r.load_mw
-      ) ?? [];
-    return buildAlignedHistogram(deLoads, dkLoads, { binCount: 8 });
-  }, [opsdReport]);
-
-  const crossCountryPriceBins = useMemo(() => {
-    const dePrices =
-      opsdReport.instances.de_lu_summer_2020.solvers.ortools.schedule.map(
-        (r) => r.price_eur_mwh
-      );
-    const dkPrices =
-      opsdReport.instances.dk_1_summer_2020?.solvers.ortools.schedule.map(
-        (r) => r.price_eur_mwh
-      ) ?? [];
-    return buildAlignedHistogram(dePrices, dkPrices, {
-      binCount: 8,
-      unitPrefix: "€",
-    });
-  }, [opsdReport]);
-
-  const cvrpDemandBins = useMemo(() => {
-    const baseDemands = cvrpReport.instances["A-n32-k5"].nodes
-      .filter((n) => n.node_id !== cvrpReport.instances["A-n32-k5"].depot_id)
-      .map((n) => n.demand);
-    const targetDemands = cvrpReport.instances["A-n60-k9"].nodes
-      .filter((n) => n.node_id !== cvrpReport.instances["A-n60-k9"].depot_id)
-      .map((n) => n.demand);
-    return buildAlignedHistogram(baseDemands, targetDemands, { binCount: 8 });
-  }, [cvrpReport]);
-
-  const cvrpRouteLoadBins = useMemo(() => {
-    const baseLoads =
-      cvrpReport.instances["A-n32-k5"].solvers.ortools.routes.map(
-        (r) => r.load
-      );
-    const targetLoads =
-      cvrpReport.instances["A-n60-k9"].solvers.ortools.routes.map(
-        (r) => r.load
-      );
-    return buildAlignedHistogram(baseLoads, targetLoads, { binCount: 6 });
-  }, [cvrpReport]);
+  const activeEcdf = useMemo(
+    () =>
+      buildEmpiricalEcdfComparison(seriesPair.baseVals, seriesPair.tgtVals, 64),
+    [seriesPair]
+  );
 
   const dd = activeDrift.data_drift;
   const sd = activeDrift.solution_drift;
 
   const comparisonRows: ComparisonRow[] = useMemo(() => {
+    const unit = isOpsdDomain ? "MW" : "units";
     const rows: ComparisonRow[] = [
       {
         group: "Input",
         metric: isOpsdDomain ? "Mean Grid Demand" : "Mean Node Demand",
-        baseline: `${formatNumber(dd.mean_demand_baseline, 1)} ${isOpsdDomain ? "MW" : "units"}`,
-        target: `${formatNumber(dd.mean_demand_target, 1)} ${isOpsdDomain ? "MW" : "units"}`,
+        baseline: `${formatNumber(dd.mean_demand_baseline, 1)} ${unit}`,
+        target: `${formatNumber(dd.mean_demand_target, 1)} ${unit}`,
         delta: formatSigned(dd.mean_demand_delta_pct, 2, "%"),
         tone: "ink",
       },
       {
         group: "Input",
         metric: isOpsdDomain ? "Peak Demand" : "Max Node Demand",
-        baseline: `${formatNumber(dd.max_demand_baseline, 0)} ${isOpsdDomain ? "MW" : "units"}`,
-        target: `${formatNumber(dd.max_demand_target, 0)} ${isOpsdDomain ? "MW" : "units"}`,
+        baseline: `${formatNumber(dd.max_demand_baseline, 0)} ${unit}`,
+        target: `${formatNumber(dd.max_demand_target, 0)} ${unit}`,
         delta: formatSigned(dd.max_demand_delta_pct, 2, "%"),
         tone: "ink",
       },
       {
-        group: "Input",
-        metric: "Missing Value Rate",
-        baseline: `${(dd.missing_rate_baseline * 100).toFixed(2)}%`,
-        target: `${(dd.missing_rate_target * 100).toFixed(2)}%`,
-        delta: formatSigned(dd.missing_rate_delta * 100, 2, " pts"),
-        tone: dd.missing_rate_target === 0 ? "forest" : "vermilion",
+        group: "Transport",
+        metric: `Wasserstein-1 Distance (Raw ${unit})`,
+        baseline: "0.00",
+        target: `${formatNumber(dd.wasserstein_1 ?? activeEcdf.wasserstein1, 2)} ${unit}`,
+        delta: `W1 = ${formatNumber(dd.wasserstein_1 ?? activeEcdf.wasserstein1, 2)}`,
+        tone: "ochre",
+      },
+      {
+        group: "Transport",
+        metric: "Scale-Invariant Shape W1 (Mean-Normalized)",
+        baseline: "1.00x mean",
+        target: "1.00x mean",
+        delta: `W1_norm = ${(dd.normalized_shape_w1 ?? 0).toFixed(4)}`,
+        tone:
+          (dd.normalized_shape_w1 ?? 0) < 0.1
+            ? "forest"
+            : "ochre",
+      },
+      {
+        group: "Transport",
+        metric: "Two-Sample Kolmogorov-Smirnov (D, p-value)",
+        baseline: "ECDF F_base",
+        target: "ECDF F_target",
+        delta: `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (p=${(dd.ks_p_value ?? 1).toExponential(2)})`,
+        tone: (dd.ks_p_value ?? 1) < 0.01 ? "ochre" : "forest",
+      },
+      {
+        group: "Transport",
+        metric: "Jensen-Shannon Divergence (0 to 1 bits)",
+        baseline: "0.0000",
+        target: (dd.jensen_shannon_div ?? 0).toFixed(4),
+        delta: `JSD = ${(dd.jensen_shannon_div ?? 0).toFixed(4)}`,
+        tone: "cobalt",
       },
     ];
 
@@ -467,6 +690,33 @@ export function DriftWorkspace({
           tone: "ink",
         }
       );
+    } else if (
+      dd.clark_evans_baseline !== null &&
+      dd.clark_evans_baseline !== undefined &&
+      dd.clark_evans_target !== null &&
+      dd.clark_evans_target !== undefined
+    ) {
+      rows.push(
+        {
+          group: "Topology",
+          metric: "Clark-Evans Spatial Clustering R (<1 clustered, ~1 CSR)",
+          baseline: dd.clark_evans_baseline.toFixed(4),
+          target: dd.clark_evans_target.toFixed(4),
+          delta: formatSigned(
+            dd.clark_evans_target - dd.clark_evans_baseline,
+            4
+          ),
+          tone: "cobalt",
+        },
+        {
+          group: "Topology",
+          metric: "Depot Eccentricity (0 central to 1 corner)",
+          baseline: (dd.depot_eccentricity_baseline ?? 0).toFixed(4),
+          target: (dd.depot_eccentricity_target ?? 0).toFixed(4),
+          delta: `Radial W1 = ${(dd.radial_wasserstein_1 ?? 0).toFixed(4)}`,
+          tone: "ink",
+        }
+      );
     }
 
     if (sd) {
@@ -474,8 +724,8 @@ export function DriftWorkspace({
         {
           group: "Solver",
           metric: isOpsdDomain
-            ? "OR-Tools Objective Cost"
-            : "OR-Tools Total Distance",
+            ? "Solver Objective Cost"
+            : `Total Route Distance (${sd.method})`,
           baseline: isOpsdDomain
             ? formatEur(sd.objective_baseline)
             : formatNumber(sd.objective_baseline),
@@ -505,39 +755,20 @@ export function DriftWorkspace({
         }
       );
 
-      if (domain === "cvrp") {
+      if (!isOpsdDomain) {
         rows.push({
           group: "Solver",
-          metric: "Gap to BKS",
+          metric: "Gap to Published BKS",
           baseline: formatGapPct(sd.gap_to_bks_baseline_pct),
           target: formatGapPct(sd.gap_to_bks_target_pct),
           delta: formatSigned(sd.gap_to_bks_delta_pct_pts, 2, " pts"),
           tone: "ochre",
         });
-      } else {
-        const baseKey = activeDrift.baseline_name as keyof OpsdReportData["instances"];
-        const targetKey = activeDrift.target_name as keyof OpsdReportData["instances"];
-        const baseCycles = Number(
-          opsdReport.instances[baseKey]?.solvers.ortools.metrics
-            .battery_cycles ?? 0
-        );
-        const targetCycles = Number(
-          opsdReport.instances[targetKey]?.solvers.ortools.metrics
-            .battery_cycles ?? 0
-        );
-        rows.push({
-          group: "Solver",
-          metric: "Battery Cycles per Week",
-          baseline: `${baseCycles.toFixed(2)} cyc`,
-          target: `${targetCycles.toFixed(2)} cyc`,
-          delta: formatSigned(targetCycles - baseCycles, 2, " cyc"),
-          tone: "ink",
-        });
       }
     }
 
     return rows;
-  }, [domain, isOpsdDomain, dd, sd, opsdReport, activeDrift]);
+  }, [isOpsdDomain, dd, sd, activeEcdf]);
 
   const toneClass: Record<NonNullable<ComparisonRow["tone"]>, string> = {
     ink: "text-ink",
@@ -549,13 +780,12 @@ export function DriftWorkspace({
 
   return (
     <div className="space-y-10">
-      {/* Editorial Header + Underlined Domain Switcher + Metric Band */}
       <header className="space-y-6 border-b border-ink/20 pb-8">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-              DISTRIBUTION &amp; SOLUTION DRIFT · {activeDrift.baseline_name} →{" "}
-              {activeDrift.target_name}
+              OPTIMAL TRANSPORT, TOPOLOGY &amp; SOLUTION DRIFT ·{" "}
+              {activeDrift.baseline_name} → {activeDrift.target_name}
             </div>
             <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
               Drift Monitor
@@ -596,7 +826,7 @@ export function DriftWorkspace({
                     : "font-normal text-graphite hover:text-ink"
                 }`}
               >
-                OPSD Cross-Country: DE_LU vs DK_1
+                OPSD: DE_LU vs DK_1
                 {domain === "opsd_cross_country" && (
                   <span
                     className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
@@ -615,7 +845,7 @@ export function DriftWorkspace({
                   : "font-normal text-graphite hover:text-ink"
               }`}
             >
-              CVRPLIB: A-n32-k5 vs A-n60-k9
+              CVRP Scale: A-n32 vs A-n60
               {domain === "cvrp" && (
                 <span
                   className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
@@ -623,12 +853,32 @@ export function DriftWorkspace({
                 />
               )}
             </button>
+            {hasTopologyDrift && (
+              <button
+                type="button"
+                onClick={() => setDomain("cvrp_topology")}
+                aria-pressed={domain === "cvrp_topology"}
+                className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                  domain === "cvrp_topology"
+                    ? "font-semibold text-ink"
+                    : "font-normal text-graphite hover:text-ink"
+                }`}
+              >
+                CVRP Topology: Set A vs Set X
+                {domain === "cvrp_topology" && (
+                  <span
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-cobalt"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Open Typographic Metric Band */}
-        <div className="grid grid-cols-1 gap-y-6 border-t border-ink/15 pt-6 sm:grid-cols-3 sm:divide-x sm:divide-ink/15">
-          <div className="sm:pr-6">
+        {/* 4-Column Typographic Metric Band */}
+        <div className="grid grid-cols-1 gap-y-6 border-t border-ink/15 pt-6 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-ink/15">
+          <div className="lg:pr-6">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
                 Demand PSI
@@ -636,36 +886,46 @@ export function DriftWorkspace({
               <StatusBadge status={activeDrift.status} />
             </div>
             <div
-              className={`mt-2 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums ${
+              className={`mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums sm:text-5xl ${
                 dd.demand_psi >= 0.1 ? "text-ochre" : "text-forest"
               }`}
             >
               {dd.demand_psi.toFixed(4)}
             </div>
             <p className="mt-2 font-mono text-xs text-graphite">
-              Threshold: 0.10 moderate · 0.25 high
+              JSD = {(dd.jensen_shannon_div ?? 0).toFixed(4)} bits
             </p>
           </div>
 
-          <div className="sm:px-6">
+          <div className="lg:px-6">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-              Mean Demand Shift
+              Wasserstein-1 (Raw / Shape)
             </div>
-            <div className="mt-2 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
-              {formatSigned(dd.mean_demand_delta_pct, 2, "%")}
+            <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-5xl">
+              {formatCompact(dd.wasserstein_1 ?? activeEcdf.wasserstein1)}
             </div>
             <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
-              {formatNumber(dd.mean_demand_baseline, 1)} →{" "}
-              {formatNumber(dd.mean_demand_target, 1)}{" "}
-              {isOpsdDomain ? "MW" : "units"}
+              Shape W1_norm = {(dd.normalized_shape_w1 ?? 0).toFixed(4)}
             </p>
           </div>
 
-          <div className="sm:pl-6">
+          <div className="lg:px-6">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+              Kolmogorov-Smirnov D
+            </div>
+            <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-5xl">
+              {(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)}
+            </div>
+            <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
+              p = {(dd.ks_p_value ?? 1).toExponential(2)}
+            </p>
+          </div>
+
+          <div className="lg:pl-6">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Objective Cost Shift
             </div>
-            <div className="mt-2 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums text-cobalt">
+            <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-cobalt sm:text-5xl">
               {formatSigned(sd?.objective_delta_pct, 2, "%")}
             </div>
             <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
@@ -674,18 +934,16 @@ export function DriftWorkspace({
           </div>
         </div>
 
-        {/* Full-Width Proportional PSI Ruler */}
         <div className="border-t border-ink/15 pt-5">
           <PsiScaleRuler psi={dd.demand_psi} />
         </div>
       </header>
 
-      {/* Editorial Alert Strip (zero boxed cards) */}
       <section aria-label="Triggered drift alerts" className="space-y-3">
         <h2 className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
           Triggered Alerts ({activeDrift.alerts.length})
         </h2>
-        <ul className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           {activeDrift.alerts.map((alert) => (
             <li
               key={alert}
@@ -697,57 +955,24 @@ export function DriftWorkspace({
         </ul>
       </section>
 
-      {/* Overlaid Distribution Histograms (Side-by-Side) */}
+      {/* Side-by-Side Histogram + Empirical ECDF Optimal Transport Chart */}
       <section
-        aria-label="Distribution histograms"
+        aria-label="Distribution histograms and empirical CDF optimal transport"
         className="grid gap-8 lg:grid-cols-2"
       >
-        {domain === "opsd" ? (
-          <>
-            <OverlaidDistributionChart
-              title="Hourly Grid Load Distribution (MW)"
-              baselineLabel="DE_LU Summer 2020"
-              targetLabel="DE_LU Winter 2020"
-              bins={opsdLoadBins}
-            />
-            <OverlaidDistributionChart
-              title="Day-Ahead Price Distribution (EUR/MWh)"
-              baselineLabel="DE_LU Summer 2020"
-              targetLabel="DE_LU Winter 2020"
-              bins={opsdPriceBins}
-            />
-          </>
-        ) : domain === "opsd_cross_country" ? (
-          <>
-            <OverlaidDistributionChart
-              title="Cross-Country Grid Load Distribution (MW)"
-              baselineLabel="DE_LU Summer"
-              targetLabel="DK_1 Summer"
-              bins={crossCountryLoadBins}
-            />
-            <OverlaidDistributionChart
-              title="Cross-Country Day-Ahead Price Distribution (EUR/MWh)"
-              baselineLabel="DE_LU Summer"
-              targetLabel="DK_1 Summer"
-              bins={crossCountryPriceBins}
-            />
-          </>
-        ) : (
-          <>
-            <OverlaidDistributionChart
-              title="Customer Demand Distribution (Units)"
-              baselineLabel="A-n32-k5"
-              targetLabel="A-n60-k9"
-              bins={cvrpDemandBins}
-            />
-            <OverlaidDistributionChart
-              title="OR-Tools Truck Load Distribution (Max 100)"
-              baselineLabel="A-n32-k5 (5 trucks)"
-              targetLabel="A-n60-k9 (9 trucks)"
-              bins={cvrpRouteLoadBins}
-            />
-          </>
-        )}
+        <OverlaidDistributionChart
+          title={seriesPair.histTitle}
+          baselineLabel={seriesPair.baselineLabel}
+          targetLabel={seriesPair.targetLabel}
+          bins={activeBins}
+        />
+        <EmpiricalEcdfTransportChart
+          title={seriesPair.ecdfTitle}
+          baselineLabel={seriesPair.baselineLabel}
+          targetLabel={seriesPair.targetLabel}
+          unit={seriesPair.unit}
+          ecdf={activeEcdf}
+        />
       </section>
 
       {/* Baseline vs Target Comparison Ledger */}
@@ -772,8 +997,8 @@ export function DriftWorkspace({
         >
           <table className="w-full border-collapse text-left text-xs">
             <caption id="drift-comparison-caption" className="sr-only">
-              Side-by-side comparison of baseline and target input and solver
-              metrics
+              Side-by-side comparison of baseline and target input, optimal
+              transport, spatial topology, and solver metrics
             </caption>
             <thead>
               <tr className="border-b border-ink/15 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
@@ -790,7 +1015,7 @@ export function DriftWorkspace({
                   Target ({activeDrift.target_name})
                 </th>
                 <th scope="col" className="py-3.5 pl-4 text-right font-medium">
-                  Delta
+                  Delta / Test
                 </th>
               </tr>
             </thead>
@@ -800,19 +1025,19 @@ export function DriftWorkspace({
                   key={`${row.group}-${row.metric}`}
                   className="transition-colors hover:bg-ink/[0.025]"
                 >
-                  <td className="whitespace-nowrap py-3.5 pr-4 text-[11px] uppercase text-graphite">
+                  <td className="whitespace-nowrap py-3.5 pr-4 text-[11px] uppercase tracking-[0.08em] text-graphite">
                     {row.group}
                   </td>
                   <th
                     scope="row"
-                    className="whitespace-nowrap px-4 py-3.5 font-sans text-xs font-medium text-ink"
+                    className="px-4 py-3.5 font-sans text-xs font-medium text-ink"
                   >
                     {row.metric}
                   </th>
                   <td className="whitespace-nowrap px-4 py-3.5 text-right text-graphite">
                     {row.baseline}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-ink">
+                  <td className="whitespace-nowrap px-4 py-3.5 text-right text-ink">
                     {row.target}
                   </td>
                   <td

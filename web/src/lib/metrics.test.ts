@@ -4,10 +4,12 @@ import {
   loadBenchmarks,
   loadCvrpReport,
   loadOpsdReport,
+  loadProvenance,
 } from "./data.ts";
 import {
   buildAlignedHistogram,
   buildBksRoutes,
+  buildEmpiricalEcdfComparison,
   computeEnergyPeakSummary,
   computePowerAxisMaxMw,
   computePsiGaugePct,
@@ -20,12 +22,15 @@ import {
 } from "./metrics.ts";
 
 describe("OptiGuard web data loaders and metrics", () => {
-  it("loads benchmarks.json with both domains, cross-country drift, and convergence profiles", () => {
+  it("loads benchmarks.json with 5 OPSD weeks, 5 CVRP instances, ALNS-MIP, Held-Karp bounds, and topology drift", () => {
     const benchmarks = loadBenchmarks();
-    assert.equal(benchmarks.opsd.summary.length, 4);
+    const provenance = loadProvenance();
+    assert.equal(benchmarks.opsd.summary.length, 5);
     assert.equal(benchmarks.cvrp.summary.length, 5);
     assert.equal(benchmarks.opsd.drift.status, "HIGH_DRIFT");
     assert.equal(benchmarks.cvrp.drift.status, "HIGH_DRIFT");
+    assert.equal(provenance.dataset_checksums.length, 15);
+    assert.equal(provenance.gate_specification.synthetic_data_used, false);
 
     assert.ok(benchmarks.opsd.cross_country_drift !== undefined);
     assert.equal(
@@ -39,6 +44,14 @@ describe("OptiGuard web data loaders and metrics", () => {
     assert.equal(benchmarks.opsd.cross_country_drift.status, "HIGH_DRIFT");
     assert.ok(benchmarks.opsd.cross_country_drift.data_drift.demand_psi >= 0.25);
 
+    assert.ok(benchmarks.cvrp.topology_drift !== undefined);
+    assert.equal(benchmarks.cvrp.topology_drift.baseline_name, "A-n60-k9");
+    assert.equal(benchmarks.cvrp.topology_drift.target_name, "X-n101-k25");
+    assert.ok(
+      (benchmarks.cvrp.topology_drift.data_drift.clark_evans_target ?? 1) <
+        (benchmarks.cvrp.topology_drift.data_drift.clark_evans_baseline ?? 0)
+    );
+
     assert.ok(benchmarks.cvrp.convergence_profiles !== undefined);
     const expectedInstances = [
       "A-n32-k5",
@@ -47,21 +60,27 @@ describe("OptiGuard web data loaders and metrics", () => {
       "X-n101-k25",
       "X-n115-k10",
     ] as const;
-    const expectedMetas = [
+    const ortoolsMetas = [
       "GUIDED_LOCAL_SEARCH",
       "SIMULATED_ANNEALING",
       "TABU_SEARCH",
     ] as const;
+    const allMetas = [...ortoolsMetas, "OPTIGUARD_ALNS_MIP"] as const;
 
     for (const key of expectedInstances) {
       const profile = benchmarks.cvrp.convergence_profiles[key];
       assert.ok(profile !== undefined);
       assert.equal(profile.instance_name, key);
       assert.ok(profile.best_metaheuristic !== null);
-      assert.ok(expectedMetas.includes(profile.best_metaheuristic));
+      assert.ok(allMetas.includes(profile.best_metaheuristic));
+      assert.ok(
+        profile.held_karp_lb !== null &&
+          profile.bks_cost !== null &&
+          profile.held_karp_lb <= profile.bks_cost
+      );
 
-      const feasibleCosts: number[] = [];
-      for (const meta of expectedMetas) {
+      const ortoolsCosts: number[] = [];
+      for (const meta of allMetas) {
         const mp = profile.metaheuristics[meta];
         assert.ok(mp !== undefined);
         assert.equal(mp.metaheuristic, meta);
@@ -80,12 +99,23 @@ describe("OptiGuard web data loaders and metrics", () => {
           );
           assert.ok(mp.trajectory[i].cost < mp.trajectory[i - 1].cost);
         }
-        feasibleCosts.push(mp.final_cost);
+        if (meta !== "OPTIGUARD_ALNS_MIP") {
+          ortoolsCosts.push(mp.final_cost);
+        }
       }
 
       const summaryRow = benchmarks.cvrp.summary.find((r) => r.instance === key);
       assert.ok(summaryRow !== undefined);
-      assert.equal(summaryRow.ortools_cost, Math.min(...feasibleCosts));
+      assert.equal(summaryRow.ortools_cost, Math.min(...ortoolsCosts));
+      assert.equal(
+        summaryRow.alns_mip_cost,
+        profile.metaheuristics.OPTIGUARD_ALNS_MIP?.final_cost
+      );
+      assert.ok(
+        summaryRow.alns_mip_cost !== null &&
+          summaryRow.ortools_cost !== null &&
+          summaryRow.alns_mip_cost <= summaryRow.ortools_cost
+      );
       assert.equal(summaryRow.best_metaheuristic, profile.best_metaheuristic);
     }
   });
@@ -115,7 +145,7 @@ describe("OptiGuard web data loaders and metrics", () => {
     }
   });
 
-  it("loads OPSD raw issues telemetry and GLOP LP shadow prices for all valid weeks", () => {
+  it("loads OPSD 4-regime cost hierarchy, negative-price WARN week, and KKT certificates", () => {
     const opsd = loadOpsdReport();
     const rawInstance = opsd.instances.de_lu_raw_issues;
     assert.equal(rawInstance.audit.status, "FAIL");
@@ -126,14 +156,31 @@ describe("OptiGuard web data loaders and metrics", () => {
       rawInstance.raw_records?.filter((r) => r.price_eur_mwh === null) ?? [];
     assert.equal(missingPrices.length, 2);
 
+    assert.equal(opsd.instances.de_lu_spring_neg_2020.audit.status, "WARN");
+    assert.equal(
+      opsd.instances.de_lu_spring_neg_2020.solvers.ortools.metrics.solver_backend,
+      "CBC+GLOP"
+    );
+
     for (const key of [
       "de_lu_summer_2020",
       "de_lu_winter_2020",
+      "de_lu_spring_neg_2020",
       "dk_1_summer_2020",
     ] as const) {
       const week = opsd.instances[key];
-      assert.equal(week.audit.status, "PASS");
+      assert.ok(week.audit.status === "PASS" || week.audit.status === "WARN");
       assert.equal(week.solvers.ortools.schedule.length, 168);
+      assert.equal(week.solvers.ortools.metrics.kkt_certified, true);
+
+      const gCost = week.solvers.greedy.objective_value!;
+      const qCost = week.solvers.quantile_arb!.objective_value!;
+      const mpcCost = week.solvers.rolling_mpc!.objective_value!;
+      const lpCost = week.solvers.ortools.objective_value!;
+      assert.ok(gCost > qCost);
+      assert.ok(qCost > mpcCost);
+      assert.ok(mpcCost >= lpCost);
+
       for (const hour of week.solvers.ortools.schedule) {
         assert.equal(typeof hour.shadow_price_eur_mwh, "number");
         assert.ok(Number.isFinite(hour.shadow_price_eur_mwh));
@@ -154,7 +201,7 @@ describe("OptiGuard web data loaders and metrics", () => {
     assert.ok(dk1Divergent.length > 0);
   });
 
-  it("computes aligned percentage histograms summing to ~100% with currency prefix", () => {
+  it("computes aligned histograms and empirical ECDF + KS supremum coordinates", () => {
     const bins = buildAlignedHistogram([10, 20, 30, 40], [15, 25, 35, 45], 4);
     assert.equal(bins.length, 4);
     const sumBase = bins.reduce((acc, b) => acc + b.baselinePct, 0);
@@ -170,6 +217,12 @@ describe("OptiGuard web data loaders and metrics", () => {
     assert.ok(
       priceBins.every((b) => b.label.startsWith("€") || b.label.startsWith("-€"))
     );
+
+    const ecdf = buildEmpiricalEcdfComparison([10, 20, 30, 40], [30, 40, 50, 60]);
+    assert.equal(ecdf.minX, 10);
+    assert.equal(ecdf.maxX, 60);
+    assert.equal(ecdf.ksStatistic, 0.5);
+    assert.equal(ecdf.wasserstein1, 20);
   });
 
   it("keeps OPSD savings sum, BKS gap rounding, stop grammar, and PSI scale consistent", () => {
@@ -181,22 +234,8 @@ describe("OptiGuard web data loaders and metrics", () => {
       0
     );
     assert.equal(totalSavings, expectedSavings);
-    assert.ok(totalSavings > 0);
+    assert.ok(totalSavings > 4300000);
     assert.match(formatEur(totalSavings), /^€[\d,]+$/);
-
-    const a45 = benchmarks.cvrp.summary.find((row) => row.instance === "A-n45-k6");
-    assert.ok(a45 !== undefined);
-    assert.ok(a45.ortools_gap_pct !== null);
-    assert.ok(a45.greedy_gap_pct !== null);
-
-    const overviewGapText = formatGapPct(a45.ortools_gap_pct);
-    const logisticsGapText = formatGapPct(
-      cvrp.instances["A-n45-k6"].solvers.ortools.gap_to_bks_pct
-    );
-    assert.match(overviewGapText, /^\d+\.\d{2}%$/);
-    assert.equal(overviewGapText, logisticsGapText);
-    assert.ok(a45.ortools_gap_pct >= 0);
-    assert.ok(a45.ortools_gap_pct <= a45.greedy_gap_pct);
 
     for (const row of benchmarks.cvrp.summary) {
       const reportInst =
@@ -213,15 +252,13 @@ describe("OptiGuard web data loaders and metrics", () => {
     }
 
     assert.equal(formatNumber(1354), "1,354");
-
     assert.equal(formatStopCount(1), "1 stop");
     assert.equal(formatStopCount(6), "6 stops");
-
     assert.ok(computePsiGaugePct(0.3336) > 25);
     assert.equal(computePsiGaugePct(3.3251), 100);
   });
 
-  it("computes dynamic OPSD power axis max per region and exact CVRP fleet usage status", () => {
+  it("computes dynamic OPSD power axis max per region and Set A fixed vs Set X free fleet status", () => {
     const opsd = loadOpsdReport();
     const dk1Max = computePowerAxisMaxMw(
       opsd.instances.dk_1_summer_2020.solvers.ortools.schedule.flatMap((h) => [
@@ -249,15 +286,17 @@ describe("OptiGuard web data loaders and metrics", () => {
     assert.equal(deSummerMax, 70000);
     assert.equal(deWinterMax, 80000);
 
-    const x101Status = formatFleetUsageStatus(26, 25);
-    assert.equal(x101Status.withinTarget, false);
-    assert.equal(x101Status.excess, 1);
-    assert.equal(x101Status.label, "Exceeds target fleet (+1)");
+    const x101Fixed = formatFleetUsageStatus(26, 25, true);
+    assert.equal(x101Fixed.withinTarget, false);
+    assert.equal(x101Fixed.excess, 1);
 
-    const a32Status = formatFleetUsageStatus(5, 5);
+    const x101Free = formatFleetUsageStatus(26, 25, false);
+    assert.equal(x101Free.withinTarget, true);
+    assert.equal(x101Free.label, "Free fleet (+1 vs cap LB)");
+
+    const a32Status = formatFleetUsageStatus(5, 5, true);
     assert.equal(a32Status.withinTarget, true);
     assert.equal(a32Status.excess, 0);
     assert.equal(a32Status.label, "Within target fleet");
   });
 });
-

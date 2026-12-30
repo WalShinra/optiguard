@@ -16,17 +16,18 @@ import {
 import { StatusBadge } from "./StatusBadge";
 import { AnytimeConvergenceChart } from "./AnytimeConvergenceChart";
 
-type CvrpSolverKey = "greedy" | "local_search" | "ortools" | "bks";
-type OverlayKey = "none" | "greedy" | "bks";
+type CvrpSolverKey = "alns_mip" | "ortools" | "local_search" | "greedy" | "bks";
+type OverlayKey = "none" | "ortools" | "greedy" | "bks";
 
 const SET_A_KEYS: CvrpInstanceKey[] = ["A-n32-k5", "A-n45-k6", "A-n60-k9"];
 const SET_X_KEYS: CvrpInstanceKey[] = ["X-n101-k25", "X-n115-k10"];
 const INSTANCE_KEYS: CvrpInstanceKey[] = [...SET_A_KEYS, ...SET_X_KEYS];
 
 const SOLVER_OPTIONS: { key: CvrpSolverKey; label: string }[] = [
-  { key: "greedy", label: "Greedy" },
-  { key: "local_search", label: "Local Search" },
+  { key: "alns_mip", label: "ALNS-MIP" },
   { key: "ortools", label: "OR-Tools" },
+  { key: "local_search", label: "Local Search" },
+  { key: "greedy", label: "Greedy" },
   { key: "bks", label: "BKS" },
 ];
 
@@ -310,9 +311,9 @@ function computeDepotLabelPlacement(
 }
 
 export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
-  const [instanceKey, setInstanceKey] = useState<CvrpInstanceKey>("A-n32-k5");
-  const [solverKey, setSolverKey] = useState<CvrpSolverKey>("ortools");
-  const [overlayKey, setOverlayKey] = useState<OverlayKey>("none");
+  const [instanceKey, setInstanceKey] = useState<CvrpInstanceKey>("A-n60-k9");
+  const [solverKey, setSolverKey] = useState<CvrpSolverKey>("alns_mip");
+  const [overlayKey, setOverlayKey] = useState<OverlayKey>("ortools");
   const [hoveredRouteIdx, setHoveredRouteIdx] = useState<number | null>(null);
   const [pinnedRouteIdx, setPinnedRouteIdx] = useState<number | null>(null);
 
@@ -325,6 +326,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
   }, []);
 
   const instance = report.instances[instanceKey];
+  const isFixedFleet = !instance.name.toUpperCase().startsWith("X-");
   const activeRouteIdx = pinnedRouteIdx ?? hoveredRouteIdx;
 
   const bksRoutes = useMemo(() => buildBksRoutes(instance), [instance]);
@@ -339,19 +341,26 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
         timeMs: null as number | null,
         status: "OPTIMAL" as const,
         vehiclesUsed: bksRoutes.length,
-        withinFleetLimit: bksRoutes.length <= instance.num_vehicles,
+        withinFleetLimit:
+          !isFixedFleet || bksRoutes.length <= instance.num_vehicles,
       };
     }
-    const res = instance.solvers[solverKey];
+    const res =
+      solverKey === "alns_mip"
+        ? instance.solvers.alns_mip ?? instance.solvers.ortools
+        : instance.solvers[solverKey];
     const vehiclesUsed = Number(res.metrics.vehicles_used ?? res.routes.length);
-    const withinFleetLimit = vehiclesUsed <= instance.num_vehicles;
+    const withinFleetLimit =
+      !isFixedFleet || vehiclesUsed <= instance.num_vehicles;
     return {
       label:
-        solverKey === "greedy"
-          ? "Greedy"
-          : solverKey === "local_search"
-            ? "Local Search"
-            : "OR-Tools",
+        solverKey === "alns_mip"
+          ? "OptiGuard ALNS-MIP"
+          : solverKey === "greedy"
+            ? "Greedy"
+            : solverKey === "local_search"
+              ? "Local Search"
+              : "OR-Tools",
       routes: res.routes,
       cost: res.objective_value,
       gapPct: res.gap_to_bks_pct ?? 0,
@@ -360,10 +369,17 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
       vehiclesUsed,
       withinFleetLimit,
     };
-  }, [instance, solverKey, bksRoutes]);
+  }, [instance, solverKey, bksRoutes, isFixedFleet]);
 
   const overlaySolution = useMemo(() => {
     if (overlayKey === "none") return null;
+    if (overlayKey === "ortools") {
+      return {
+        label: "OR-Tools",
+        routes: instance.solvers.ortools.routes,
+        cost: instance.solvers.ortools.objective_value,
+      };
+    }
     if (overlayKey === "greedy") {
       return {
         label: "Greedy",
@@ -620,6 +636,10 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
             </div>
             <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
               BKS {formatNumber(instance.bks?.cost)}
+              {instance.held_karp_lb !== null &&
+              instance.held_karp_lb !== undefined
+                ? ` · HK LB ${formatNumber(instance.held_karp_lb)}`
+                : ""}
             </div>
           </div>
 
@@ -646,7 +666,8 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
             {(() => {
               const fleetStatus = formatFleetUsageStatus(
                 activeSolution.vehiclesUsed,
-                instance.num_vehicles
+                instance.num_vehicles,
+                isFixedFleet
               );
               return (
                 <>
@@ -1145,14 +1166,22 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                 Compare Overlay
               </div>
               <div
-                className="grid grid-cols-3 gap-1.5"
+                className="grid grid-cols-2 gap-1.5"
                 role="group"
                 aria-label="Compare overlay"
               >
-                {(["none", "greedy", "bks"] as OverlayKey[]).map((key) => {
+                {(
+                  ["none", "ortools", "bks", "greedy"] as OverlayKey[]
+                ).map((key) => {
                   const active = key === overlayKey;
                   const label =
-                    key === "none" ? "Off" : key === "greedy" ? "Greedy" : "BKS";
+                    key === "none"
+                      ? "Off"
+                      : key === "ortools"
+                        ? "OR-Tools"
+                        : key === "greedy"
+                          ? "Greedy"
+                          : "BKS";
                   return (
                     <button
                       key={key}

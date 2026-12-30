@@ -1,0 +1,123 @@
+{
+  "generated_at": "2026-12-29T22:19:37+00:00",
+  "git_commit": "b2227aa78951",
+  "environment": {
+    "python_version": "3.12.16",
+    "ortools_version": "9.15.6755",
+    "numpy_version": "2.6.0",
+    "pydantic_version": "2.14.4",
+    "platform": "Linux x86_64"
+  },
+  "gate_specification": {
+    "opsd_rules": 9,
+    "cvrp_rules": 10,
+    "synthetic_data_used": false
+  },
+  "dataset_checksums": [
+    {
+      "domain": "opsd",
+      "name": "de_lu_summer_2020",
+      "file": "data/real/opsd/de_lu_summer_2020.json",
+      "bytes": 28267,
+      "sha256": "84b60692aa07f4dd76e99f360a0045b56adc02ede4b961952ee8b269bcfc0a0e"
+    },
+    {
+      "domain": "opsd",
+      "name": "de_lu_winter_2020",
+      "file": "data/real/opsd/de_lu_winter_2020.json",
+      "bytes": 28181,
+      "sha256": "c7892e9667348eb49132530ca324a213b2d2a705bfc6a5af412f85f5b58d8b8e"
+    },
+    {
+      "domain": "opsd",
+      "name": "de_lu_spring_neg_2020",
+      "file": "data/real/opsd/de_lu_spring_neg_2020.json",
+      "bytes": 28378,
+      "sha256": "a7eac74c5fe236ce6ad8db8be3f39386f4fa602b74719a53f0ab3ed902ff1359"
+    },
+    {
+      "domain": "opsd",
+      "name": "dk_1_summer_2020",
+      "file": "data/real/opsd/dk_1_summer_2020.json",
+      "bytes": 28279,
+      "sha256": "918e522562fc7e64111d9adac0ee27cf7b1c3184624b2907d543b7e7efcea190"
+    },
+    {
+      "domain": "opsd",
+      "name": "de_lu_raw_issues",
+      "file": "data/real/opsd/de_lu_raw_issues.json",
+      "bytes": 28375,
+      "sha256": "b6312b3c46015aab79d9e9a8cd761fb76d4256f335cdb26cd9cc1b1fecb12d61"
+    },
+    {
+      "domain": "cvrp",
+      "name": "A-n32-k5.vrp",
+      "file": "data/real/cvrplib/A-n32-k5.vrp",
+      "bytes": 714,
+      "sha256": "a78b232c927c745c71ca01e6176ea1d55d843f907d3c0c4ad7e353f6c154fdc1"
+    },
+    {
+      "domain": "cvrp",
+      "name": "A-n32-k5.sol",
+      "file": "data/real/cvrplib/A-n32-k5.sol",
+      "bytes": 143,
+      "sha256": "a23da588e19d97533c94fb574ed42edfade007465d7448e4840885b0888404ca"
+    },
+    {
+      "domain": "cvrp",
+      "name": "A-n45-k6.vrp",
+      "file": "data/real/cvrplib/A-n45-k6.vrp",
+      "bytes": 933,
+      "sha256": "ff64c809192e63a863d20d028246b3c695b393c2be6f321adc9e2b4e4408b894"
+    },
+    {
+      "domain": "cvrp",
+      "name": "A-n45-k6.sol",
+      "file": "data/real/cvrplib/A-n45-k6.sol",
+      "bytes": 198,
+      "sha256": "9096a70bad3a523db0cff59911eeae3e961d76fa9ccc4580bf939c1756a6c958"
+    },
+    {
+      "domain": "cvrp",
+      "name": "A-n60-k9.vrp",
+      "file": "data/real/cvrplib/A-n60-k9.vrp",
+      "bytes": 1183,
+      "sha256": "57688ae10a174e1f27c1eb025f0268313d31d522c8d01548a22b3bada1194df3"
+    },
+    {
+      "domain": "cvrp",
+      "name": "A-n60-k9.sol",
+      "file": "data/real/cvrplib/A-n60-k9.sol",
+      "bytes": 277,
+      "sha256": "4211e1e8b7cad6ab4df3c87cb2c9a0c15714a083d9c7cc25e129967c5c7e2e14"
+    },
+    {
+      "domain": "cvrp",
+      "name": "X-n101-k25.vrp",
+      "file": "data/real/cvrplib/X-n101-k25.vrp",
+      "bytes": 2241,
+      "sha256": "c11ef88e7364af11772ee79caf388935d25178c4c2950534814981dc54f2de53"
+    },
+    {
+      "domain": "cvrp",
+      "name": "X-n101-k25.sol",
+      "file": "data/real/cvrplib/X-n101-k25.sol",
+      "bytes": 580,
+      "sha256": "fe64a62947aa1c8379bb5a119ccdb774bb963ec50d13e5e00bee878d067e4f1c"
+    },
+    {
+      "domain": "cvrp",
+      "name": "X-n115-k10.vrp",
+      "file": "data/real/cvrplib/X-n115-k10.vrp",
+      "bytes": 2463,
+      "sha256": "693829fc8bb5eab8c4850a80be84b6a02a7b945afb470876c59bf8dde051e846"
+    },
+    {
+      "domain": "cvrp",
+      "name": "X-n115-k10.sol",
+      "file": "data/real/cvrplib/X-n115-k10.sol",
+      "bytes": 460,
+      "sha256": "936462819c5556ad6cab5b2fd99adf244300222dedf866a57a034d3b6295059a"
+    }
+  ]
+}

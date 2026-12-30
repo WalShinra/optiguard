@@ -69,6 +69,7 @@ def test_parse_real_cvrplib_instances_and_verify_bks(
     [
         ("de_lu_summer_2020.json", "DE_LU"),
         ("de_lu_winter_2020.json", "DE_LU"),
+        ("de_lu_spring_neg_2020.json", "DE_LU"),
         ("de_lu_raw_issues.json", "DE_LU"),
         ("dk_1_summer_2020.json", "DK_1"),
     ],

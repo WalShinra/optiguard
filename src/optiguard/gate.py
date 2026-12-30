@@ -282,6 +282,33 @@ def audit_cvrp(instance: CvrpInstance) -> AuditReport:
             )
         )
 
+    # 2b. Duplicate (x, y) coordinates across coordinate rows
+    coord_groups: dict[str, list[int]] = {}
+    for node in nodes:
+        x_str = f"{int(node.x)}" if float(node.x).is_integer() else f"{node.x:g}"
+        y_str = f"{int(node.y)}" if float(node.y).is_integer() else f"{node.y:g}"
+        coord_key = f"{x_str},{y_str}"
+        coord_groups.setdefault(coord_key, []).append(node.node_id)
+    dup_coord_samples = [
+        f"{' & '.join(f'node {nid}' for nid in nids)} at ({ckey})"
+        for ckey, nids in coord_groups.items()
+        if len(nids) > 1
+    ]
+    if dup_coord_samples:
+        findings.append(
+            AuditFinding(
+                code="CVRP_DUPLICATE_COORDINATES",
+                severity="ERROR",
+                field="coordinates",
+                message=(
+                    f"Found {len(dup_coord_samples)} duplicate (x, y) coordinate "
+                    "location(s) in NODE_COORD_SECTION."
+                ),
+                count=len(dup_coord_samples),
+                samples=dup_coord_samples[:5],
+            )
+        )
+
     # 3. Dimension consistency
     if len(nodes) != instance.dimension:
         findings.append(
@@ -293,6 +320,7 @@ def audit_cvrp(instance: CvrpInstance) -> AuditReport:
                     f"Declared DIMENSION={instance.dimension} does not match "
                     f"parsed node count ({len(nodes)})."
                 ),
+                samples=[f"declared={instance.dimension}, parsed={len(nodes)}"],
             )
         )
 
@@ -307,6 +335,7 @@ def audit_cvrp(instance: CvrpInstance) -> AuditReport:
                 message=(
                     f"Depot node '{instance.depot_id}' is missing from node coordinates."
                 ),
+                samples=[str(instance.depot_id)],
             )
         )
     else:
@@ -321,6 +350,7 @@ def audit_cvrp(instance: CvrpInstance) -> AuditReport:
                         f"Depot node {instance.depot_id} must have demand 0, "
                         f"got {depot_node.demand}."
                     ),
+                    samples=[f"node {instance.depot_id} (demand={depot_node.demand})"],
                 )
             )
 
@@ -398,6 +428,9 @@ def audit_cvrp(instance: CvrpInstance) -> AuditReport:
                         f"capacity ({instance.num_vehicles} x {instance.capacity} = "
                         f"{fleet_capacity})."
                     ),
+                    samples=[
+                        f"total_demand={total_demand}, fleet_capacity={fleet_capacity}"
+                    ],
                 )
             )
 

@@ -148,30 +148,35 @@ class ConvergencePoint(BaseModel):
 
 
 class MetaheuristicProfile(BaseModel):
-    """Anytime convergence profile and final quality for one OR-Tools metaheuristic."""
+    """Anytime convergence profile and final quality for a CVRP metaheuristic."""
 
     metaheuristic: Literal[
         "GUIDED_LOCAL_SEARCH",
         "SIMULATED_ANNEALING",
         "TABU_SEARCH",
+        "OPTIGUARD_ALNS_MIP",
     ]
     status: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "BLOCKED", "ERROR"]
     feasible: bool
     final_cost: float | None = None
     gap_to_bks_pct: float | None = None
+    gap_to_lb_pct: float | None = None
     runtime_ms: float
     vehicles_used: int | None = None
     within_fleet_limit: bool | None = None
     trajectory: list[ConvergencePoint] = Field(default_factory=list)
+    operator_stats: dict[str, Any] = Field(default_factory=dict)
 
 
 class CvrpConvergenceProfile(BaseModel):
-    """Comparison of anytime convergence trajectories across 3 OR-Tools metaheuristics."""
+    """Comparison of anytime convergence trajectories across OR-Tools and OptiGuard ALNS-MIP."""
 
     instance_name: str
     bks_cost: float | None = None
+    held_karp_lb: float | None = None
     time_limit_ms: int
     best_metaheuristic: str | None = None
+    best_ortools_metaheuristic: str | None = None
     metaheuristics: dict[str, MetaheuristicProfile] = Field(default_factory=dict)
 
 
@@ -188,6 +193,8 @@ class SolveResult(BaseModel):
     solve_time_ms: float
     bks_cost: float | None = None
     gap_to_bks_pct: float | None = None
+    lower_bound: float | None = None
+    gap_to_lb_pct: float | None = None
     utilization_pct: float | None = None
     routes: list[CvrpRouteDetail] = Field(default_factory=list)
     schedule: list[EnergyHourSchedule] = Field(default_factory=list)
@@ -197,7 +204,7 @@ class SolveResult(BaseModel):
 
 
 class DataDriftMetrics(BaseModel):
-    """Input distribution drift metrics between baseline and target instances."""
+    """Input distribution and spatial drift metrics between baseline and target instances."""
 
     mean_demand_baseline: float
     mean_demand_target: float
@@ -206,6 +213,11 @@ class DataDriftMetrics(BaseModel):
     max_demand_target: float
     max_demand_delta_pct: float
     demand_psi: float
+    wasserstein_1: float = 0.0
+    normalized_shape_w1: float = 0.0
+    ks_statistic: float = 0.0
+    ks_p_value: float = 1.0
+    jensen_shannon_div: float = 0.0
     missing_rate_baseline: float
     missing_rate_target: float
     missing_rate_delta: float
@@ -215,6 +227,12 @@ class DataDriftMetrics(BaseModel):
     mean_price_baseline: float | None = None
     mean_price_target: float | None = None
     mean_price_delta_pct: float | None = None
+    price_wasserstein_1: float | None = None
+    clark_evans_baseline: float | None = None
+    clark_evans_target: float | None = None
+    depot_eccentricity_baseline: float | None = None
+    depot_eccentricity_target: float | None = None
+    radial_wasserstein_1: float | None = None
 
 
 class SolutionDriftMetrics(BaseModel):

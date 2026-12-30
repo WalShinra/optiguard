@@ -1,21 +1,21 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlaygroundPreset, PlaygroundPresetKey } from "@/lib/data";
 import {
   auditGateInstance,
   getGateVerdict,
   getSolverImpact,
-  injectCvrpDuplicateNodeCoords,
-  injectCvrpOverCapacityDemand,
-  injectOpsdDstNaNs,
-  injectOpsdExtremeNegativePrice,
   parseUploadedFile,
   type CvrpGateInstance,
   type GateInstance,
-  type OpsdGateInstance,
 } from "@/lib/dataGate";
-import { formatNumber } from "@/lib/metrics";
+import {
+  runBrowserSolverAsync,
+  type BrowserCvrpCheckpoint,
+  type BrowserSolveOutput,
+} from "@/lib/browserSolver";
+import { formatEur, formatGapPct, formatNumber } from "@/lib/metrics";
 import { StatusBadge } from "./StatusBadge";
 
 interface PlaygroundWorkspaceProps {
@@ -24,9 +24,23 @@ interface PlaygroundWorkspaceProps {
 
 const PRESET_ORDER: PlaygroundPresetKey[] = [
   "de_lu_summer_2020",
+  "de_lu_spring_neg_2020",
   "de_lu_raw_issues",
   "A-n32-k5",
+  "A-n60-k9",
   "X-n101-k25",
+];
+
+const ROUTE_COLORS = [
+  "#1D4ED8",
+  "#15803D",
+  "#B45309",
+  "#B91C1C",
+  "#6D28D9",
+  "#0F766E",
+  "#9D174D",
+  "#0369A1",
+  "#4D7C0F",
 ];
 
 function cloneInstance<T extends GateInstance>(inst: T): T {
@@ -46,52 +60,69 @@ function cloneInstance<T extends GateInstance>(inst: T): T {
 export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
   const [selectedPreset, setSelectedPreset] = useState<
     PlaygroundPresetKey | "upload"
-  >("de_lu_summer_2020");
-  const [baseInstance, setBaseInstance] = useState<GateInstance>(() =>
-    cloneInstance(presets.de_lu_summer_2020.instance)
-  );
+  >("A-n32-k5");
   const [activeInstance, setActiveInstance] = useState<GateInstance>(() =>
-    cloneInstance(presets.de_lu_summer_2020.instance)
+    cloneInstance(presets["A-n32-k5"].instance)
   );
   const [uploadedFilename, setUploadedFilename] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [injectedLog, setInjectedLog] = useState<string[]>([]);
+  const [budgetMs, setBudgetMs] = useState<number>(1000);
+  const [isSolving, setIsSolving] = useState<boolean>(false);
+  const [liveCheckpoint, setLiveCheckpoint] =
+    useState<BrowserCvrpCheckpoint | null>(null);
+  const [solveResult, setSolveResult] = useState<BrowserSolveOutput | null>(
+    null
+  );
+  const cancelSolverRef = useRef<(() => void) | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cancelSolverRef.current) {
+        cancelSolverRef.current();
+      }
+    };
+  }, []);
 
   const report = useMemo(
     () => auditGateInstance(activeInstance),
     [activeInstance]
   );
   const verdict = getGateVerdict(report);
+  const canSolve = verdict !== "BLOCKED";
 
-  function selectPreset(key: PlaygroundPresetKey) {
-    const fresh = cloneInstance(presets[key].instance);
-    setSelectedPreset(key);
-    setBaseInstance(fresh);
-    setActiveInstance(cloneInstance(fresh));
-    setUploadedFilename(null);
-    setUploadError(null);
-    setInjectedLog([]);
+  function stopRunningSolver() {
+    if (cancelSolverRef.current) {
+      cancelSolverRef.current();
+      cancelSolverRef.current = null;
+    }
+    setIsSolving(false);
   }
 
-  function handleReset() {
-    setActiveInstance(cloneInstance(baseInstance));
+  function selectPreset(key: PlaygroundPresetKey) {
+    stopRunningSolver();
+    const fresh = cloneInstance(presets[key].instance);
+    setSelectedPreset(key);
+    setActiveInstance(fresh);
+    setUploadedFilename(null);
     setUploadError(null);
-    setInjectedLog([]);
+    setLiveCheckpoint(null);
+    setSolveResult(null);
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    stopRunningSolver();
     try {
       const text = await file.text();
       const parsed = parseUploadedFile(file.name, text);
       setSelectedPreset("upload");
       setUploadedFilename(file.name);
-      setBaseInstance(cloneInstance(parsed));
       setActiveInstance(cloneInstance(parsed));
       setUploadError(null);
-      setInjectedLog([]);
+      setLiveCheckpoint(null);
+      setSolveResult(null);
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : "Could not parse uploaded file."
@@ -103,83 +134,63 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
     }
   }
 
-  function applyOpsdFault(
-    label: string,
-    mutator: (inst: OpsdGateInstance) => OpsdGateInstance
-  ) {
-    setUploadError(null);
-    if (activeInstance.domain === "opsd") {
-      setActiveInstance(mutator(activeInstance));
-      setInjectedLog((prev) => [...prev, label]);
-    } else {
-      const freshSummer = cloneInstance(
-        presets.de_lu_summer_2020.instance
-      ) as OpsdGateInstance;
-      setSelectedPreset("de_lu_summer_2020");
-      setUploadedFilename(null);
-      setBaseInstance(cloneInstance(freshSummer));
-      setActiveInstance(mutator(freshSummer));
-      setInjectedLog([label]);
-    }
+  function handleRunBrowserSolver() {
+    if (!canSolve || isSolving) return;
+    setIsSolving(true);
+    setLiveCheckpoint(null);
+    setSolveResult(null);
+
+    const handle = runBrowserSolverAsync(activeInstance, budgetMs, (cp) => {
+      setLiveCheckpoint(cp);
+    });
+    cancelSolverRef.current = handle.cancel;
+    handle.promise
+      .then((res) => {
+        setSolveResult(res);
+        setIsSolving(false);
+        cancelSolverRef.current = null;
+      })
+      .catch(() => {
+        setIsSolving(false);
+        cancelSolverRef.current = null;
+      });
   }
 
-  function applyCvrpFault(
-    label: string,
-    mutator: (inst: CvrpGateInstance) => CvrpGateInstance
-  ) {
-    setUploadError(null);
-    if (activeInstance.domain === "cvrp") {
-      setActiveInstance(mutator(activeInstance));
-      setInjectedLog((prev) => [...prev, label]);
-    } else {
-      const freshA32 = cloneInstance(
-        presets["A-n32-k5"].instance
-      ) as CvrpGateInstance;
-      setSelectedPreset("A-n32-k5");
-      setUploadedFilename(null);
-      setBaseInstance(cloneInstance(freshA32));
-      setActiveInstance(mutator(freshA32));
-      setInjectedLog([label]);
-    }
-  }
-
-  // Extract offending or preview rows for direct telemetry inspection
   const opsdPreviewRows = useMemo(() => {
     if (activeInstance.domain !== "opsd") return [];
     const cap = activeInstance.system.installed_thermal_capacity_mw;
-    const flagged = activeInstance.records
-      .map((rec, idx) => {
-        const missingPrice =
-          rec.price_eur_mwh === null || Number.isNaN(rec.price_eur_mwh);
-        const missingLoad = rec.load_mw === null || Number.isNaN(rec.load_mw);
-        const missingSolar =
-          rec.solar_mw === null || Number.isNaN(rec.solar_mw);
-        const missingWind = rec.wind_mw === null || Number.isNaN(rec.wind_mw);
-        const negPrice =
-          rec.price_eur_mwh !== null && rec.price_eur_mwh < 0;
-        const negLoad = rec.load_mw !== null && rec.load_mw < 0;
-        const overCap = rec.load_mw !== null && rec.load_mw > cap;
-        const hasIssue =
-          missingPrice ||
-          missingLoad ||
-          missingSolar ||
-          missingWind ||
-          negPrice ||
-          negLoad ||
-          overCap;
-        return {
-          hour: idx + 1,
-          rec,
-          hasIssue,
-          missingPrice,
-          negPrice,
-          negLoad,
-          overCap,
-        };
-      });
+    const flagged = activeInstance.records.map((rec, idx) => {
+      const missingPrice =
+        rec.price_eur_mwh === null || Number.isNaN(rec.price_eur_mwh);
+      const missingLoad = rec.load_mw === null || Number.isNaN(rec.load_mw);
+      const missingSolar =
+        rec.solar_mw === null || Number.isNaN(rec.solar_mw);
+      const missingWind = rec.wind_mw === null || Number.isNaN(rec.wind_mw);
+      const negPrice =
+        rec.price_eur_mwh !== null && rec.price_eur_mwh < 0;
+      const negLoad = rec.load_mw !== null && rec.load_mw < 0;
+      const overCap = rec.load_mw !== null && rec.load_mw > cap;
+      const hasIssue =
+        missingPrice ||
+        missingLoad ||
+        missingSolar ||
+        missingWind ||
+        negPrice ||
+        negLoad ||
+        overCap;
+      return {
+        hour: idx + 1,
+        rec,
+        hasIssue,
+        missingPrice,
+        negPrice,
+        negLoad,
+        overCap,
+      };
+    });
 
     const onlyFlagged = flagged.filter((r) => r.hasIssue);
-    return (onlyFlagged.length > 0 ? onlyFlagged : flagged).slice(0, 12);
+    return (onlyFlagged.length > 0 ? onlyFlagged : flagged).slice(0, 10);
   }, [activeInstance]);
 
   const cvrpPreviewRows = useMemo(() => {
@@ -218,7 +229,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
     });
 
     const onlyFlagged = flagged.filter((r) => r.hasIssue);
-    return (onlyFlagged.length > 0 ? onlyFlagged : flagged).slice(0, 12);
+    return (onlyFlagged.length > 0 ? onlyFlagged : flagged).slice(0, 10);
   }, [activeInstance]);
 
   const verdictBorderClass =
@@ -235,6 +246,15 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
         ? "text-ochre"
         : "text-forest";
 
+  const activeCvrpRoutes =
+    solveResult?.domain === "cvrp"
+      ? solveResult.routes
+      : liveCheckpoint?.routes ?? null;
+  const activeCvrpCost =
+    solveResult?.domain === "cvrp"
+      ? solveResult.cost
+      : liveCheckpoint?.cost ?? null;
+
   return (
     <div className="space-y-10">
       {/* Editorial Header */}
@@ -242,16 +262,17 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-              CLIENT-SIDE PRE-SOLVE DATA GATE · ZERO-BACKEND EXECUTION
+              CLIENT-SIDE PRE-SOLVE GATE &amp; WEB WORKER SOLVER · ZERO SERVER
             </div>
             <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
-              Data Gate Playground
+              Live Gate &amp; Browser Solver
             </h1>
-            <p className="max-w-[66ch] text-sm leading-relaxed text-graphite">
-              Test the exact OptiGuard OPSD and CVRP validation rules live in
-              the browser. Load a real public dataset, upload a local .json or
-              .vrp file, or inject faults to inspect how the gate halts invalid
-              solver runs.
+            <p className="max-w-[68ch] text-sm leading-relaxed text-graphite">
+              Audit and solve real OPSD electricity series and TSPLIB/CVRPLIB
+              routing files directly in the browser. Files that pass the 19
+              deterministic gate checks can be solved live in a background Web
+              Worker using ALNS + Granular VND (CVRP) or Bellman Dynamic
+              Programming (OPSD).
             </p>
           </div>
 
@@ -260,7 +281,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
               htmlFor="playground-file-upload"
               className="atlas-btn inline-flex cursor-pointer items-center px-4 py-2.5 font-mono text-xs font-medium"
             >
-              Upload .json or .vrp
+              Upload Real .json or .vrp
             </label>
             <input
               ref={fileInputRef}
@@ -270,13 +291,6 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
               onChange={handleFileChange}
               className="sr-only"
             />
-            <button
-              type="button"
-              onClick={handleReset}
-              className="atlas-btn px-4 py-2.5 font-mono text-xs font-medium"
-            >
-              Reset
-            </button>
           </div>
         </div>
 
@@ -290,25 +304,24 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
         )}
       </header>
 
-      {/* Controls Band: Presets + One-Click Fault Injection */}
+      {/* Real Public Presets + Web Worker Solver Execution Controls */}
       <section
-        aria-label="Dataset presets and fault injection controls"
+        aria-label="Real public dataset presets and Web Worker solver controls"
         className="grid grid-cols-1 gap-8 border-b border-ink/20 pb-8 lg:grid-cols-12"
       >
-        {/* Presets (5 cols) */}
-        <div className="space-y-3 lg:col-span-5 lg:border-r lg:border-ink/15 lg:pr-8">
+        <div className="space-y-3 lg:col-span-7 lg:border-r lg:border-ink/15 lg:pr-8">
           <div className="flex items-baseline justify-between">
             <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
-              1. Load Real Public Preset
+              1. Select Real Public Dataset (Unmodified Archives)
             </h2>
             {uploadedFilename && (
               <span className="font-mono text-[11px] text-cobalt">
-                File: {uploadedFilename}
+                Uploaded: {uploadedFilename}
               </span>
             )}
           </div>
           <div
-            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
             role="group"
             aria-label="Real dataset presets"
           >
@@ -340,106 +353,67 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
           </div>
         </div>
 
-        {/* Fault Injectors (7 cols) */}
-        <div className="space-y-3 lg:col-span-7">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
-              2. One-Click Fault Injection
-            </h2>
-            <span className="font-mono text-[11px] text-graphite">
-              {injectedLog.length === 0
-                ? "Unmodified baseline loaded"
-                : `${injectedLog.length} fault injection(s) applied`}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() =>
-                applyOpsdFault(
-                  "Injected 2 DST NaN price timestamps",
-                  injectOpsdDstNaNs
-                )
-              }
-              className="atlas-btn flex flex-col items-start gap-0.5 px-3 py-2.5 text-left"
-            >
-              <span className="font-mono text-xs font-semibold text-ink">
-                Inject 2 DST NaN timestamps
+        <div className="flex flex-col justify-between space-y-4 lg:col-span-5">
+          <div className="space-y-3">
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
+                2. Execute Client-Side Web Worker Solver
+              </h2>
+              <span className="font-mono text-[11px] text-graphite">
+                {activeInstance.domain === "cvrp"
+                  ? "Clarke-Wright + VND + ALNS"
+                  : "161-State Bellman DP"}
               </span>
-              <span className="font-mono text-[10px] text-graphite">
-                OPSD · Triggers OPSD_MISSING_VALUE (ERROR)
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                applyCvrpFault(
-                  "Injected customer demand exceeding truck capacity",
-                  injectCvrpOverCapacityDemand
-                )
-              }
-              className="atlas-btn flex flex-col items-start gap-0.5 px-3 py-2.5 text-left"
-            >
-              <span className="font-mono text-xs font-semibold text-ink">
-                Inject demand exceeding truck capacity
-              </span>
-              <span className="font-mono text-[10px] text-graphite">
-                CVRP · Triggers CVRP_DEMAND_EXCEEDS_CAPACITY (ERROR)
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                applyOpsdFault(
-                  "Injected extreme negative price (-85.50 EUR/MWh)",
-                  injectOpsdExtremeNegativePrice
-                )
-              }
-              className="atlas-btn flex flex-col items-start gap-0.5 px-3 py-2.5 text-left"
-            >
-              <span className="font-mono text-xs font-semibold text-ink">
-                Inject extreme negative price
-              </span>
-              <span className="font-mono text-[10px] text-graphite">
-                OPSD · Triggers OPSD_NEGATIVE_PRICE (WARNING)
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                applyCvrpFault(
-                  "Injected duplicate node coordinates",
-                  injectCvrpDuplicateNodeCoords
-                )
-              }
-              className="atlas-btn flex flex-col items-start gap-0.5 px-3 py-2.5 text-left"
-            >
-              <span className="font-mono text-xs font-semibold text-ink">
-                Inject duplicate node coordinates
-              </span>
-              <span className="font-mono text-[10px] text-graphite">
-                CVRP · Triggers CVRP_DUPLICATE_NODE &amp; COORDS (ERROR)
-              </span>
-            </button>
-          </div>
-
-          {injectedLog.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px] text-graphite">
-              <span className="uppercase tracking-[0.08em]">Active faults:</span>
-              {injectedLog.map((entry, idx) => (
-                <span
-                  key={`${entry}-${idx}`}
-                  className="border-b border-ochre pb-0.5 text-ink"
-                >
-                  {entry}
-                </span>
-              ))}
             </div>
-          )}
+
+            {activeInstance.domain === "cvrp" && (
+              <div className="flex items-center gap-2 font-mono text-xs">
+                <span className="text-[11px] text-graphite">Search budget:</span>
+                {[400, 1000, 2200].map((ms) => (
+                  <button
+                    key={ms}
+                    type="button"
+                    onClick={() => setBudgetMs(ms)}
+                    aria-pressed={budgetMs === ms}
+                    data-active={budgetMs === ms ? "true" : "false"}
+                    className="atlas-btn px-2.5 py-1 text-[11px]"
+                  >
+                    {ms} ms
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={!canSolve || isSolving}
+              onClick={handleRunBrowserSolver}
+              className={`border px-5 py-3 font-mono text-xs font-semibold uppercase tracking-[0.1em] transition-colors ${
+                !canSolve
+                  ? "cursor-not-allowed border-vermilion/40 bg-vermilion/5 text-vermilion"
+                  : isSolving
+                    ? "cursor-wait border-cobalt bg-cobalt text-paper"
+                    : "border-ink bg-ink text-paper hover:bg-ink/90"
+              }`}
+            >
+              {!canSolve
+                ? "LOCKED BY PRE-SOLVE GATE"
+                : isSolving
+                  ? "SOLVING IN WEB WORKER..."
+                  : `RUN ${activeInstance.domain.toUpperCase()} SOLVER →`}
+            </button>
+            {isSolving && (
+              <button
+                type="button"
+                onClick={stopRunningSolver}
+                className="atlas-btn px-3 py-2.5 font-mono text-xs text-vermilion"
+              >
+                Stop
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
@@ -463,7 +437,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
               {verdict === "BLOCKED"
                 ? "Solver halted before execution"
                 : verdict === "WARN"
-                  ? "Solver allowed with warnings"
+                  ? "Solver allowed with negative-price guard"
                   : "Solver allowed cleanly"}
             </div>
           </div>
@@ -517,7 +491,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
                   {formatNumber(Number(report.summary.total_demand ?? 0))} /{" "}
                   {report.summary.fleet_capacity !== null
                     ? formatNumber(Number(report.summary.fleet_capacity))
-                    : "N/A"}
+                    : "Free"}
                 </div>
                 <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
                   Util LB:{" "}
@@ -530,6 +504,295 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
           </div>
         </div>
       </section>
+
+      {/* Live Web Worker Solver Output Canvas */}
+      {(isSolving || solveResult || liveCheckpoint) && (
+        <section
+          aria-label="Browser Web Worker solver result"
+          className="space-y-5 border-y border-ink/80 py-6"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-cobalt">
+                WEB WORKER EXECUTION · CLIENT-SIDE COMBINATORIAL ENGINE
+              </div>
+              <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
+                {activeInstance.domain === "cvrp"
+                  ? `Live CVRP Route Solution (${report.instance_name})`
+                  : `Bellman DP Battery Schedule (${report.instance_name})`}
+              </h2>
+            </div>
+            {solveResult && (
+              <span className="font-mono text-xs tabular-nums text-forest">
+                Completed in{" "}
+                {solveResult.domain === "cvrp"
+                  ? `${solveResult.runtimeMs.toFixed(1)} ms (${solveResult.iterations} ALNS iters)`
+                  : `${solveResult.runtimeMs.toFixed(1)} ms (161 SoC states x ${solveResult.schedule.length}h)`}
+              </span>
+            )}
+          </div>
+
+          {activeInstance.domain === "cvrp" &&
+            activeCvrpRoutes &&
+            (() => {
+              const cvrpInst = activeInstance as CvrpGateInstance;
+              const xs = cvrpInst.nodes.map((n) => n.x);
+              const ys = cvrpInst.nodes.map((n) => n.y);
+              const minX = Math.min(...xs);
+              const maxX = Math.max(...xs);
+              const minY = Math.min(...ys);
+              const maxY = Math.max(...ys);
+              const padX = Math.max(4, (maxX - minX) * 0.08);
+              const padY = Math.max(4, (maxY - minY) * 0.08);
+              const W = 720;
+              const H = 360;
+              const P = 24;
+              const nodeMap = new Map(
+                cvrpInst.nodes.map((n) => [n.node_id, n])
+              );
+              const proj = (x: number, y: number) => ({
+                x:
+                  P +
+                  ((x - (minX - padX)) / (maxX - minX + 2 * padX || 1)) *
+                    (W - 2 * P),
+                y:
+                  H -
+                  P -
+                  ((y - (minY - padY)) / (maxY - minY + 2 * padY || 1)) *
+                    (H - 2 * P),
+              });
+              const depot =
+                cvrpInst.depot_id !== null
+                  ? nodeMap.get(cvrpInst.depot_id)
+                  : undefined;
+              const depotPt = depot ? proj(depot.x, depot.y) : null;
+              const doneCvrp =
+                solveResult?.domain === "cvrp" ? solveResult : null;
+
+              return (
+                <div className="grid gap-6 lg:grid-cols-12">
+                  <div className="atlas-canvas border border-ink/15 p-2 lg:col-span-8">
+                    <svg
+                      viewBox={`0 0 ${W} ${H}`}
+                      role="img"
+                      aria-label={`Browser-solved 2D routes for ${cvrpInst.name}, distance ${activeCvrpCost}`}
+                      className="h-auto w-full"
+                    >
+                      {activeCvrpRoutes.map((r, idx) => {
+                        const pts = r.node_ids
+                          .map((id) => nodeMap.get(id))
+                          .filter((n): n is NonNullable<typeof n> => Boolean(n))
+                          .map((n) => proj(n.x, n.y));
+                        const d = pts
+                          .map(
+                            (p, i) =>
+                              `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`
+                          )
+                          .join(" ");
+                        return (
+                          <path
+                            key={`br-r-${idx}`}
+                            d={d}
+                            fill="none"
+                            stroke={ROUTE_COLORS[idx % ROUTE_COLORS.length]}
+                            strokeWidth={2}
+                          />
+                        );
+                      })}
+                      {cvrpInst.nodes
+                        .filter((n) => n.node_id !== cvrpInst.depot_id)
+                        .map((n) => {
+                          const p = proj(n.x, n.y);
+                          return (
+                            <circle
+                              key={n.node_id}
+                              cx={p.x}
+                              cy={p.y}
+                              r={3.5}
+                              fill="#FFFFFF"
+                              stroke="#151412"
+                              strokeWidth={1.3}
+                            />
+                          );
+                        })}
+                      {depotPt && (
+                        <rect
+                          x={depotPt.x - 5.5}
+                          y={depotPt.y - 5.5}
+                          width={11}
+                          height={11}
+                          fill="#151412"
+                        />
+                      )}
+                    </svg>
+                  </div>
+
+                  <div className="flex flex-col justify-between space-y-4 font-mono text-xs tabular-nums lg:col-span-4">
+                    <dl className="divide-y divide-ink/15 border-y border-ink/15">
+                      <div className="flex justify-between py-2.5">
+                        <dt className="text-graphite">Incumbent Distance</dt>
+                        <dd className="text-base font-semibold text-ink">
+                          {formatNumber(activeCvrpCost)}
+                        </dd>
+                      </div>
+                      {doneCvrp && (
+                        <>
+                          <div className="flex justify-between py-2.5">
+                            <dt className="text-graphite">
+                              Held-Karp + Radial LB
+                            </dt>
+                            <dd className="font-semibold text-ink">
+                              {formatNumber(doneCvrp.heldKarpLb)}
+                            </dd>
+                          </div>
+                          {doneCvrp.gapToBksPct !== null && (
+                            <div className="flex justify-between py-2.5">
+                              <dt className="text-graphite">Gap to BKS</dt>
+                              <dd className="font-semibold text-forest">
+                                {formatGapPct(doneCvrp.gapToBksPct)}
+                              </dd>
+                            </div>
+                          )}
+                          <div className="flex justify-between py-2.5">
+                            <dt className="text-graphite">Vehicles Used</dt>
+                            <dd className="text-ink">
+                              {doneCvrp.vehiclesUsed}
+                              {cvrpInst.num_vehicles
+                                ? ` / ${cvrpInst.num_vehicles}`
+                                : ""}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between py-2.5">
+                            <dt className="text-graphite">
+                              Anytime Checkpoints
+                            </dt>
+                            <dd className="text-ink">
+                              {doneCvrp.trajectory.length}
+                            </dd>
+                          </div>
+                        </>
+                      )}
+                    </dl>
+                    <p className="font-sans text-xs leading-relaxed text-graphite">
+                      Solved entirely client-side inside an isolated browser Web
+                      Worker using Clarke-Wright savings, O(1)-delta granular
+                      VND, and Shaw/Radial ALNS.
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
+          {solveResult?.domain === "opsd" &&
+            (() => {
+              const sched = solveResult.schedule;
+              const cap = Math.max(
+                1,
+                activeInstance.domain === "opsd"
+                  ? activeInstance.system.battery_capacity_mwh
+                  : 8000
+              );
+              const W = 720;
+              const H = 190;
+              const PL = 44;
+              const PR = 16;
+              const PT = 16;
+              const PB = 26;
+              const pw = W - PL - PR;
+              const ph = H - PT - PB;
+              const maxIdx = Math.max(1, sched.length - 1);
+              const socPath = sched
+                .map((row, idx) => {
+                  const x = PL + (idx / maxIdx) * pw;
+                  const y = PT + ph - Math.min(1, row.battery_soc_mwh / cap) * ph;
+                  return `${idx === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+                })
+                .join(" ");
+
+              return (
+                <div className="grid gap-6 lg:grid-cols-12">
+                  <div className="atlas-canvas border border-ink/15 p-2 lg:col-span-8">
+                    <svg
+                      viewBox={`0 0 ${W} ${H}`}
+                      role="img"
+                      aria-label={`Bellman DP battery state of charge trajectory saving ${formatEur(solveResult.savingsEur)}`}
+                      className="h-auto w-full"
+                    >
+                      {[0, 0.5, 1].map((lv) => {
+                        const y = PT + ph - lv * ph;
+                        return (
+                          <g key={lv}>
+                            <line
+                              x1={PL}
+                              y1={y}
+                              x2={PL + pw}
+                              y2={y}
+                              stroke="#151412"
+                              strokeOpacity={0.1}
+                            />
+                            <text
+                              x={PL - 6}
+                              y={y + 3}
+                              textAnchor="end"
+                              className="fill-graphite font-mono text-[9px]"
+                            >
+                              {Math.round(lv * 100)}%
+                            </text>
+                          </g>
+                        );
+                      })}
+                      <path
+                        d={socPath}
+                        fill="none"
+                        stroke="#1D4ED8"
+                        strokeWidth={2}
+                      />
+                      <text
+                        x={PL}
+                        y={H - 6}
+                        className="fill-graphite font-mono text-[9px]"
+                      >
+                        Bellman DP Battery State of Charge (% of{" "}
+                        {formatNumber(cap)} MWh across {sched.length}h)
+                      </text>
+                    </svg>
+                  </div>
+
+                  <div className="font-mono text-xs tabular-nums lg:col-span-4">
+                    <dl className="divide-y divide-ink/15 border-y border-ink/15">
+                      <div className="flex justify-between py-2.5">
+                        <dt className="text-graphite">Bellman DP Cost</dt>
+                        <dd className="font-semibold text-cobalt">
+                          {formatEur(solveResult.dpCostEur)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between py-2.5">
+                        <dt className="text-graphite">Greedy Baseline</dt>
+                        <dd className="text-ink">
+                          {formatEur(solveResult.greedyCostEur)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between py-2.5">
+                        <dt className="text-graphite">Arbitrage Savings</dt>
+                        <dd className="font-semibold text-forest">
+                          -{formatEur(solveResult.savingsEur)} (
+                          {solveResult.savingsPct.toFixed(3)}%)
+                        </dd>
+                      </div>
+                      <div className="flex justify-between py-2.5">
+                        <dt className="text-graphite">Peak Shaving / Cycles</dt>
+                        <dd className="text-ink">
+                          {formatNumber(solveResult.peakShavingMw)} MW ·{" "}
+                          {solveResult.batteryCycles.toFixed(2)} cyc
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                </div>
+              );
+            })()}
+        </section>
+      )}
 
       {/* Structured Audit Ledger Table */}
       <section aria-label="Audit findings ledger" className="space-y-4">
@@ -548,7 +811,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
           <div className="border-b border-ink/15 py-6 font-mono text-xs text-forest">
             All deterministic {activeInstance.domain.toUpperCase()} pre-solve
             checks passed with zero errors and zero warnings. Input matrix and
-            bounds are valid for OR-Tools execution.
+            bounds are valid for Web Worker and OR-Tools execution.
           </div>
         ) : (
           <div
@@ -645,8 +908,8 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
           </h2>
           <span className="font-mono text-xs text-graphite">
             {report.findings.length > 0
-              ? "Showing flagged records first (up to 12 rows)"
-              : "Showing leading 12 records"}
+              ? "Showing flagged records first (up to 10 rows)"
+              : "Showing leading 10 records"}
           </span>
         </div>
 
@@ -774,7 +1037,10 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
                       row.hasIssue ? "bg-[rgba(185,28,28,0.04)]" : ""
                     }
                   >
-                    <th scope="row" className="py-2.5 pr-4 font-normal text-graphite">
+                    <th
+                      scope="row"
+                      className="py-2.5 pr-4 font-normal text-graphite"
+                    >
                       #{row.rowNum}
                     </th>
                     <td className="px-4 py-2.5 font-semibold text-ink">
@@ -805,17 +1071,9 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
                       {activeInstance.capacity}
                     </td>
                     <td className="py-2.5 pl-4 text-right">
-                      {row.overCap ? (
+                      {row.hasIssue ? (
                         <span className="font-semibold text-vermilion">
-                          EXCEEDS CAP
-                        </span>
-                      ) : row.dupId || row.dupCoord ? (
-                        <span className="font-semibold text-vermilion">
-                          DUPLICATE
-                        </span>
-                      ) : row.badDepot ? (
-                        <span className="font-semibold text-vermilion">
-                          NONZERO DEPOT
+                          INVALID
                         </span>
                       ) : (
                         <span className="text-forest">OK</span>

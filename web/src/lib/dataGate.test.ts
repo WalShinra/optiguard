@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { solveCvrpBrowser, solveOpsdBrowser } from "./browserSolver.ts";
 import { loadCvrpReport, loadOpsdReport, loadPlaygroundPresets } from "./data.ts";
 import {
   auditCvrp,
   auditGateInstance,
-  auditOpsd,
   getGateVerdict,
   getSolverImpact,
-  injectCvrpDuplicateNodeCoords,
-  injectCvrpOverCapacityDemand,
-  injectOpsdDstNaNs,
-  injectOpsdExtremeNegativePrice,
   parseOpsdJson,
   parseUploadedFile,
   parseVrpText,
@@ -19,35 +15,48 @@ import {
   type OpsdGateInstance,
 } from "./dataGate.ts";
 
-describe("Client-side Pre-Solve Data Gate (dataGate.ts)", () => {
-  it("matches Python gate verdicts and counts on all 4 Playground real presets", () => {
+describe("Client-side Pre-Solve Data Gate and Browser Solver", () => {
+  it("matches Python gate verdicts and counts on all 6 real Playground presets", () => {
     const presets = loadPlaygroundPresets();
     const opsdReport = loadOpsdReport();
     const cvrpReport = loadCvrpReport();
 
-    const summerAudit = auditGateInstance(presets.de_lu_summer_2020.instance);
-    assert.equal(summerAudit.status, "PASS");
-    assert.equal(getGateVerdict(summerAudit), "PASS");
-    assert.equal(summerAudit.error_count, 0);
-    assert.equal(summerAudit.warning_count, 0);
+    for (const key of [
+      "de_lu_summer_2020",
+      "de_lu_spring_neg_2020",
+      "de_lu_raw_issues",
+    ] as const) {
+      const tsAudit = auditGateInstance(presets[key].instance);
+      const pyAudit = opsdReport.instances[key].audit;
+      assert.equal(tsAudit.status, pyAudit.status);
+      assert.equal(tsAudit.error_count, pyAudit.error_count);
+      assert.equal(tsAudit.warning_count, pyAudit.warning_count);
+      assert.equal(tsAudit.summary.missing_cells, pyAudit.summary.missing_cells);
+      assert.equal(
+        tsAudit.summary.negative_price_hours,
+        pyAudit.summary.negative_price_hours
+      );
+      assert.deepEqual(
+        tsAudit.findings.map((f) => f.code),
+        pyAudit.findings.map((f) => f.code)
+      );
+    }
 
-    const rawAudit = auditGateInstance(presets.de_lu_raw_issues.instance);
-    const pyRawAudit = opsdReport.instances.de_lu_raw_issues.audit;
-    assert.equal(rawAudit.status, pyRawAudit.status);
-    assert.equal(getGateVerdict(rawAudit), "BLOCKED");
-    assert.equal(rawAudit.error_count, pyRawAudit.error_count);
-    assert.equal(rawAudit.warning_count, pyRawAudit.warning_count);
-    assert.equal(rawAudit.summary.missing_cells, pyRawAudit.summary.missing_cells);
     assert.equal(
-      rawAudit.summary.negative_price_hours,
-      pyRawAudit.summary.negative_price_hours
+      getGateVerdict(auditGateInstance(presets.de_lu_summer_2020.instance)),
+      "PASS"
     );
-    assert.deepEqual(
-      rawAudit.findings.map((f) => f.code),
-      pyRawAudit.findings.map((f) => f.code)
+    assert.equal(
+      getGateVerdict(auditGateInstance(presets.de_lu_spring_neg_2020.instance)),
+      "WARN"
     );
+    assert.equal(
+      getGateVerdict(auditGateInstance(presets.de_lu_raw_issues.instance)),
+      "BLOCKED"
+    );
+    assert.ok(getSolverImpact("OPSD_MISSING_VALUE").length > 20);
 
-    for (const key of ["A-n32-k5", "X-n101-k25"] as const) {
+    for (const key of ["A-n32-k5", "A-n60-k9", "X-n101-k25"] as const) {
       const tsAudit = auditGateInstance(presets[key].instance);
       const pyAudit = cvrpReport.instances[key].audit;
       assert.equal(tsAudit.status, pyAudit.status);
@@ -60,53 +69,35 @@ describe("Client-side Pre-Solve Data Gate (dataGate.ts)", () => {
     }
   });
 
-  it("injects 2 DST NaNs and extreme negative price on OPSD presets", () => {
+  it("solves real CVRP and OPSD instances deterministically in browserSolver.ts", () => {
     const presets = loadPlaygroundPresets();
-    const cleanSummer = presets.de_lu_summer_2020.instance as OpsdGateInstance;
+    const opsdReport = loadOpsdReport();
+    const a32 = presets["A-n32-k5"].instance as CvrpGateInstance;
 
-    const withNaNs = injectOpsdDstNaNs(cleanSummer);
-    const nanReport = auditOpsd(withNaNs);
-    assert.equal(nanReport.status, "FAIL");
-    assert.equal(getGateVerdict(nanReport), "BLOCKED");
-    assert.equal(nanReport.summary.missing_cells, 2);
-    assert.ok(nanReport.findings.some((f) => f.code === "OPSD_MISSING_VALUE"));
-    assert.ok(getSolverImpact("OPSD_MISSING_VALUE").length > 20);
+    const cvrpSol = solveCvrpBrowser(a32, 350);
+    assert.equal(cvrpSol.domain, "cvrp");
+    assert.ok(cvrpSol.heldKarpLb >= 550 && cvrpSol.heldKarpLb <= 784);
+    assert.ok(cvrpSol.cost >= 784 && cvrpSol.cost <= 810);
+    assert.equal(cvrpSol.vehiclesUsed, 5);
+    assert.equal(cvrpSol.withinFleetLimit, true);
+    assert.ok(cvrpSol.trajectory.length >= 1);
 
-    const withNeg = injectOpsdExtremeNegativePrice(cleanSummer);
-    const negReport = auditOpsd(withNeg);
-    assert.equal(negReport.status, "WARN");
-    assert.equal(getGateVerdict(negReport), "WARN");
-    assert.equal(negReport.error_count, 0);
-    assert.equal(negReport.warning_count, 1);
-    assert.equal(negReport.findings[0].code, "OPSD_NEGATIVE_PRICE");
-    assert.equal(negReport.summary.min_price_eur_mwh, -85.5);
+    const summer = presets.de_lu_summer_2020.instance as OpsdGateInstance;
+    const summerSol = solveOpsdBrowser(summer);
+    const lpSummer = opsdReport.instances.de_lu_summer_2020.solvers.ortools.objective_value!;
+    assert.equal(summerSol.domain, "opsd");
+    assert.equal(summerSol.schedule.length, 168);
+    assert.ok(summerSol.savingsEur > 780000);
+    // 161-state Bellman DP matches continuous GLOP LP within 0.01%
+    assert.ok(Math.abs(summerSol.dpCostEur - lpSummer) / lpSummer < 0.0001);
+
+    const springNeg = presets.de_lu_spring_neg_2020.instance as OpsdGateInstance;
+    const springSol = solveOpsdBrowser(springNeg);
+    assert.equal(springSol.schedule.length, 168);
+    assert.ok(springSol.savingsEur > 2400000);
   });
 
-  it("injects over-capacity demand and duplicate node coordinates on CVRP presets", () => {
-    const presets = loadPlaygroundPresets();
-    const cleanA32 = presets["A-n32-k5"].instance as CvrpGateInstance;
-
-    const overCap = injectCvrpOverCapacityDemand(cleanA32);
-    const overReport = auditCvrp(overCap);
-    assert.equal(overReport.status, "FAIL");
-    assert.equal(getGateVerdict(overReport), "BLOCKED");
-    assert.ok(
-      overReport.findings.some((f) => f.code === "CVRP_DEMAND_EXCEEDS_CAPACITY")
-    );
-
-    const dupCoords = injectCvrpDuplicateNodeCoords(cleanA32);
-    const dupReport = auditCvrp(dupCoords);
-    assert.equal(dupReport.status, "FAIL");
-    assert.ok(dupReport.findings.some((f) => f.code === "CVRP_DUPLICATE_NODE"));
-    assert.ok(
-      dupReport.findings.some((f) => f.code === "CVRP_DUPLICATE_COORDINATES")
-    );
-    assert.ok(
-      dupReport.findings.some((f) => f.code === "CVRP_DIMENSION_MISMATCH")
-    );
-  });
-
-  it("round-trips TSPLIB .vrp serialization and parsing and parses OPSD JSON uploads", () => {
+  it("round-trips TSPLIB .vrp serialization and validates uploaded .vrp and .json files", () => {
     const presets = loadPlaygroundPresets();
     const a32 = presets["A-n32-k5"].instance as CvrpGateInstance;
     const vrpText = serializeVrpText(a32);
@@ -118,6 +109,35 @@ describe("Client-side Pre-Solve Data Gate (dataGate.ts)", () => {
     assert.equal(parsedVrp.depot_id, 1);
     assert.equal(parsedVrp.nodes.length, 32);
     assert.equal(auditCvrp(parsedVrp).status, "PASS");
+
+    const invalidVrp = [
+      "NAME : bad-cvrp",
+      "TYPE : CVRP",
+      "DIMENSION : 3",
+      "EDGE_WEIGHT_TYPE : EUC_2D",
+      "CAPACITY : 10",
+      "NODE_COORD_SECTION",
+      "1 0 0",
+      "2 5 5",
+      "3 5 5",
+      "DEMAND_SECTION",
+      "1 0",
+      "2 15",
+      "3 4",
+      "DEPOT_SECTION",
+      "1",
+      "-1",
+      "EOF",
+    ].join("\n");
+    const badCvrp = parseUploadedFile("bad.vrp", invalidVrp);
+    const badCvrpAudit = auditGateInstance(badCvrp);
+    assert.equal(badCvrpAudit.status, "FAIL");
+    assert.ok(
+      badCvrpAudit.findings.some((f) => f.code === "CVRP_DEMAND_EXCEEDS_CAPACITY")
+    );
+    assert.ok(
+      badCvrpAudit.findings.some((f) => f.code === "CVRP_DUPLICATE_COORDINATES")
+    );
 
     const sampleJson = JSON.stringify({
       name: "custom_zone",

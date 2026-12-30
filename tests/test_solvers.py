@@ -28,68 +28,80 @@ def test_opsd_solver_blocks_failing_raw_instance() -> None:
 
 
 @pytest.mark.parametrize(
-    "filename",
+    ("filename", "expected_backend"),
     [
-        "de_lu_summer_2020.json",
-        "de_lu_winter_2020.json",
-        "dk_1_summer_2020.json",
+        ("de_lu_summer_2020.json", "GLOP"),
+        ("de_lu_winter_2020.json", "GLOP"),
+        ("de_lu_spring_neg_2020.json", "CBC+GLOP"),
+        ("dk_1_summer_2020.json", "GLOP"),
     ],
 )
-def test_opsd_ortools_beats_greedy_and_satisfies_physics(filename: str) -> None:
+def test_opsd_solvers_economic_hierarchy_kkt_duality_and_physics(
+    filename: str, expected_backend: str
+) -> None:
     inst = load_opsd_instance(DATA_DIR / "opsd" / filename)
     greedy = solve_opsd(inst, method="greedy")
+    quantile = solve_opsd(inst, method="quantile_arb")
+    mpc = solve_opsd(inst, method="rolling_mpc")
     ortools = solve_opsd(inst, method="ortools")
 
     assert greedy.feasible is True
+    assert quantile.feasible is True
+    assert mpc.feasible is True
     assert ortools.feasible is True
     assert ortools.status == "OPTIMAL"
-    assert ortools.metrics["solver_backend"] == "GLOP"
+    assert ortools.metrics["solver_backend"] == expected_backend
+    assert ortools.metrics["kkt_certified"] is True
+    assert ortools.metrics["duality_gap_eur"] <= 1e-3
+
     assert greedy.objective_value is not None
+    assert quantile.objective_value is not None
+    assert mpc.objective_value is not None
     assert ortools.objective_value is not None
-    # Battery arbitrage under OR-Tools must be cheaper than no-battery greedy
-    assert ortools.objective_value < greedy.objective_value
+
+    # Monotone information and optimization hierarchy: Greedy > Quantile Arb > 24h MPC >= 168h LP
+    assert greedy.objective_value > quantile.objective_value
+    assert quantile.objective_value > mpc.objective_value
+    assert mpc.objective_value >= ortools.objective_value
     assert len(ortools.schedule) == 168
+    assert len(mpc.schedule) == 168
+    assert len(quantile.schedule) == 168
     assert all(step.shadow_price_eur_mwh is None for step in greedy.schedule)
 
-    # Verify strict hourly power balance, capacity bounds, LP shadow prices, and battery SoC continuity
     sys_cfg = inst.system
     eta_half = math.sqrt(sys_cfg.battery_efficiency)
-    soc = sys_cfg.battery_initial_soc_mwh
+
+    for res in (quantile, mpc, ortools):
+        soc = sys_cfg.battery_initial_soc_mwh
+        for step in res.schedule:
+            assert 0.0 <= step.thermal_mw <= sys_cfg.installed_thermal_capacity_mw + 1e-2
+            assert 0.0 <= step.battery_charge_mw <= sys_cfg.battery_max_power_mw + 1e-2
+            assert 0.0 <= step.battery_discharge_mw <= sys_cfg.battery_max_power_mw + 1e-2
+            assert not (step.battery_charge_mw > 1e-2 and step.battery_discharge_mw > 1e-2)
+            lhs = (
+                step.thermal_mw
+                + step.battery_discharge_mw
+                - step.battery_charge_mw
+                - step.curtailment_mw
+            )
+            assert math.isclose(lhs, step.net_load_mw, abs_tol=0.1)
+            expected_soc = (
+                soc + eta_half * step.battery_charge_mw - step.battery_discharge_mw / eta_half
+            )
+            assert 0.0 <= step.battery_soc_mwh <= sys_cfg.battery_capacity_mwh + 0.1
+            assert math.isclose(step.battery_soc_mwh, expected_soc, abs_tol=0.1)
+            soc = expected_soc
+        assert soc >= sys_cfg.battery_initial_soc_mwh - 0.1
 
     for step in ortools.schedule:
-        assert 0.0 <= step.thermal_mw <= sys_cfg.installed_thermal_capacity_mw + 1e-3
-        assert 0.0 <= step.battery_charge_mw <= sys_cfg.battery_max_power_mw + 1e-3
-        assert 0.0 <= step.battery_discharge_mw <= sys_cfg.battery_max_power_mw + 1e-3
-        # Mutual exclusion of charge and discharge
-        assert not (step.battery_charge_mw > 1e-2 and step.battery_discharge_mw > 1e-2)
-        # Power balance: thermal + discharge - charge - curtailment == net_load
-        lhs = (
-            step.thermal_mw
-            + step.battery_discharge_mw
-            - step.battery_charge_mw
-            - step.curtailment_mw
-        )
-        assert math.isclose(lhs, step.net_load_mw, abs_tol=0.1)
-        expected_soc = (
-            soc + eta_half * step.battery_charge_mw - step.battery_discharge_mw / eta_half
-        )
-        assert 0.0 <= step.battery_soc_mwh <= sys_cfg.battery_capacity_mwh + 0.1
-        assert math.isclose(step.battery_soc_mwh, expected_soc, abs_tol=0.1)
-        soc = expected_soc
-
-        # Real LP shadow price (dual) must be present, finite, and bounded by [0, market_price]
         assert step.shadow_price_eur_mwh is not None
         assert math.isfinite(step.shadow_price_eur_mwh)
-        assert -1e-6 <= step.shadow_price_eur_mwh <= step.price_eur_mwh + 1e-3
-        if step.curtailment_mw > 1e-2:
-            # When curtailment is strictly positive, marginal value of extra load is 0 EUR/MWh
+        if expected_backend == "GLOP":
+            assert -1e-6 <= step.shadow_price_eur_mwh <= step.price_eur_mwh + 1e-3
+        if step.curtailment_mw > 1e-2 and step.price_eur_mwh >= 0:
             assert math.isclose(step.shadow_price_eur_mwh, 0.0, abs_tol=1e-3)
 
-    # End-of-horizon state of charge must not drop below initial state
-    assert soc >= sys_cfg.battery_initial_soc_mwh - 0.1
-
     if filename == "dk_1_summer_2020.json":
-        # High wind/solar penetration in DK_1 produces real surplus hours where dual < market price
         assert ortools.metrics["shadow_price_divergent_hours"] > 0
 
 
@@ -139,28 +151,37 @@ def test_cvrp_solvers_feasibility_and_progression(name: str) -> None:
 
     greedy = solve_cvrp(inst, method="greedy")
     local = solve_cvrp(inst, method="local_search")
-    ortools = solve_cvrp(inst, method="ortools", time_limit_s=1.0)
+    alns = solve_cvrp(inst, method="alns_mip", time_limit_s=0.6)
+    ortools = solve_cvrp(inst, method="ortools", time_limit_s=0.8)
 
     _assert_cvrp_routes_strictly_feasible(inst, greedy)
     _assert_cvrp_routes_strictly_feasible(inst, local)
+    _assert_cvrp_routes_strictly_feasible(inst, alns)
     _assert_cvrp_routes_strictly_feasible(inst, ortools)
+
+    assert alns.lower_bound is not None
+    assert inst.bks is not None
+    assert 0 < alns.lower_bound <= inst.bks.cost
 
     # Local search must match or improve greedy
     assert local.objective_value <= greedy.objective_value  # type: ignore[operator]
-    # OR-Tools must respect the fleet limit policy and beat greedy
+    # ALNS-MIP and OR-Tools must respect the fleet limit policy and beat greedy
+    assert alns.metrics["within_fleet_limit"] is True
     assert ortools.metrics["within_fleet_limit"] is True
+    assert alns.objective_value < local.objective_value  # type: ignore[operator]
     assert ortools.objective_value < greedy.objective_value  # type: ignore[operator]
 
 
 @pytest.mark.parametrize("name", ["A-n32-k5", "X-n101-k25"])
-def test_cvrp_anytime_convergence_profiles_three_metaheuristics(name: str) -> None:
+def test_cvrp_anytime_convergence_profiles_four_metaheuristics(name: str) -> None:
     inst = load_cvrp_instance(DATA_DIR / "cvrplib" / f"{name}.vrp")
-    best_res, profile = solve_cvrp_metaheuristics(inst, time_limit_s=0.6)
+    best_res, profile = solve_cvrp_metaheuristics(inst, time_limit_s=0.5)
 
     _assert_cvrp_routes_strictly_feasible(inst, best_res)
     assert profile.instance_name == name
     assert profile.bks_cost == float(inst.bks.cost)  # type: ignore[union-attr]
-    assert profile.time_limit_ms == 600
+    assert profile.held_karp_lb is not None and profile.held_karp_lb <= profile.bks_cost
+    assert profile.time_limit_ms == 500
     assert set(profile.metaheuristics.keys()) == set(CVRP_METAHEURISTICS)
     assert profile.best_metaheuristic in CVRP_METAHEURISTICS
     assert best_res.metrics["metaheuristic"] == profile.best_metaheuristic

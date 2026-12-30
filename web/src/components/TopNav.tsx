@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 interface TopNavProps {
   passCount: number;
+  warnCount: number;
   failCount: number;
   driftAlerts: number;
   generatedAt: string;
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
 
 export function TopNav({
   passCount,
+  warnCount,
   failCount,
   driftAlerts,
   generatedAt,
@@ -78,10 +80,18 @@ export function TopNav({
         </div>
 
         <div
-          className="flex items-center gap-x-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] tabular-nums"
+          className="flex items-center gap-x-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] tabular-nums"
           title={`Benchmark snapshot generated at ${generatedAt}`}
         >
           <span className="text-forest">{passCount} PASS</span>
+          {warnCount > 0 && (
+            <>
+              <span className="text-ink/25" aria-hidden="true">
+                /
+              </span>
+              <span className="text-ochre">{warnCount} WARN</span>
+            </>
+          )}
           <span className="text-ink/25" aria-hidden="true">
             /
           </span>
@@ -89,7 +99,7 @@ export function TopNav({
           <span className="text-ink/25" aria-hidden="true">
             /
           </span>
-          <span className="text-ochre">{driftAlerts} DRIFT</span>
+          <span className="text-cobalt">{driftAlerts} DRIFT</span>
         </div>
       </div>
     </header>

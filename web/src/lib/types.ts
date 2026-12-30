@@ -29,6 +29,11 @@ export interface DataDriftMetrics {
   max_demand_target: number;
   max_demand_delta_pct: number;
   demand_psi: number;
+  wasserstein_1?: number;
+  normalized_shape_w1?: number;
+  ks_statistic?: number;
+  ks_p_value?: number;
+  jensen_shannon_div?: number;
   missing_rate_baseline: number;
   missing_rate_target: number;
   missing_rate_delta: number;
@@ -38,6 +43,12 @@ export interface DataDriftMetrics {
   mean_price_baseline: number | null;
   mean_price_target: number | null;
   mean_price_delta_pct: number | null;
+  price_wasserstein_1?: number | null;
+  clark_evans_baseline?: number | null;
+  clark_evans_target?: number | null;
+  depot_eccentricity_baseline?: number | null;
+  depot_eccentricity_target?: number | null;
+  radial_wasserstein_1?: number | null;
 }
 
 export interface SolutionDriftMetrics {
@@ -73,22 +84,41 @@ export interface OpsdSummaryRow {
   error_count: number;
   warning_count: number;
   greedy_cost_eur: number | null;
+  quantile_cost_eur?: number | null;
+  rolling_mpc_cost_eur?: number | null;
   ortools_cost_eur: number | null;
   savings_eur: number | null;
   savings_pct: number | null;
+  vopi_eur?: number | null;
   greedy_time_ms: number;
+  quantile_time_ms?: number;
+  rolling_mpc_time_ms?: number;
   ortools_time_ms: number;
   battery_cycles: number | null;
+  solver_backend?: string | null;
+  duality_gap_eur?: number | null;
+  kkt_certified?: boolean | null;
 }
 
 export type CvrpMetaheuristicName =
   | "GUIDED_LOCAL_SEARCH"
   | "SIMULATED_ANNEALING"
-  | "TABU_SEARCH";
+  | "TABU_SEARCH"
+  | "OPTIGUARD_ALNS_MIP";
 
 export interface ConvergencePoint {
   elapsed_ms: number;
   cost: number;
+}
+
+export interface AlnsOperatorStats {
+  iterations?: number;
+  elite_route_pool_size?: number;
+  mip_recombined?: boolean;
+  destroy_weights?: Record<string, number>;
+  repair_weights?: Record<string, number>;
+  destroy_calls?: Record<string, number>;
+  repair_calls?: Record<string, number>;
 }
 
 export interface MetaheuristicProfile {
@@ -97,17 +127,21 @@ export interface MetaheuristicProfile {
   feasible: boolean;
   final_cost: number | null;
   gap_to_bks_pct: number | null;
+  gap_to_lb_pct?: number | null;
   runtime_ms: number;
   vehicles_used: number | null;
   within_fleet_limit: boolean | null;
   trajectory: ConvergencePoint[];
+  operator_stats?: AlnsOperatorStats;
 }
 
 export interface CvrpConvergenceProfile {
   instance_name: string;
   bks_cost: number | null;
+  held_karp_lb?: number | null;
   time_limit_ms: number;
   best_metaheuristic: CvrpMetaheuristicName | null;
+  best_ortools_metaheuristic?: CvrpMetaheuristicName | null;
   metaheuristics: Record<CvrpMetaheuristicName, MetaheuristicProfile>;
 }
 
@@ -117,6 +151,7 @@ export interface CvrpSummaryRow {
   capacity: number;
   num_vehicles: number;
   audit_status: AuditStatus;
+  held_karp_lb?: number | null;
   bks_cost: number | null;
   greedy_cost: number | null;
   greedy_gap_pct: number | null;
@@ -127,7 +162,11 @@ export interface CvrpSummaryRow {
   ortools_cost: number | null;
   ortools_gap_pct: number | null;
   ortools_time_ms: number;
+  alns_mip_cost?: number | null;
+  alns_mip_gap_pct?: number | null;
+  alns_mip_time_ms?: number;
   best_metaheuristic?: CvrpMetaheuristicName | null;
+  best_ortools_metaheuristic?: CvrpMetaheuristicName | null;
 }
 
 export interface BenchmarksData {
@@ -141,6 +180,7 @@ export interface BenchmarksData {
     summary: CvrpSummaryRow[];
     convergence_profiles?: Record<CvrpInstanceKey, CvrpConvergenceProfile>;
     drift: DriftReport;
+    topology_drift?: DriftReport;
   };
 }
 
@@ -207,10 +247,12 @@ export interface SolveResult {
   solve_time_ms: number;
   bks_cost: number | null;
   gap_to_bks_pct: number | null;
+  lower_bound?: number | null;
+  gap_to_lb_pct?: number | null;
   utilization_pct: number | null;
   routes: CvrpRouteDetail[];
   schedule: EnergyHourSchedule[];
-  metrics: Record<string, number | string | boolean | string[] | null>;
+  metrics: Record<string, unknown>;
   audit_status: AuditStatus | null;
 }
 
@@ -233,11 +275,15 @@ export interface OpsdInstanceReport {
   audit: AuditReport;
   solvers: {
     greedy: SolveResult;
+    quantile_arb?: SolveResult;
+    rolling_mpc?: SolveResult;
     ortools: SolveResult;
   };
   comparison: {
     savings_eur: number | null;
     savings_pct: number | null;
+    mpc_savings_eur?: number | null;
+    vopi_eur?: number | null;
   };
   raw_records?: EnergyRawRecord[];
 }
@@ -245,8 +291,9 @@ export interface OpsdInstanceReport {
 export type OpsdInstanceKey =
   | "de_lu_summer_2020"
   | "de_lu_winter_2020"
-  | "de_lu_raw_issues"
-  | "dk_1_summer_2020";
+  | "de_lu_spring_neg_2020"
+  | "dk_1_summer_2020"
+  | "de_lu_raw_issues";
 
 export interface OpsdReportData {
   generated_at: string;
@@ -270,6 +317,7 @@ export interface CvrpInstanceReport {
   capacity: number;
   num_vehicles: number;
   depot_id: number;
+  held_karp_lb?: number | null;
   nodes: CvrpNode[];
   bks: CvrpBksSolution | null;
   audit: AuditReport;
@@ -277,6 +325,7 @@ export interface CvrpInstanceReport {
     greedy: SolveResult;
     local_search: SolveResult;
     ortools: SolveResult;
+    alns_mip?: SolveResult;
   };
   convergence_profile?: CvrpConvergenceProfile;
 }
@@ -294,4 +343,31 @@ export interface CvrpReportData {
   source: string;
   instances: Record<CvrpInstanceKey, CvrpInstanceReport>;
   drift: DriftReport;
+  topology_drift?: DriftReport;
+}
+
+export interface DatasetChecksumEntry {
+  domain: "opsd" | "cvrp";
+  name: string;
+  file: string;
+  bytes: number;
+  sha256: string;
+}
+
+export interface ProvenanceData {
+  generated_at: string;
+  git_commit: string | null;
+  environment: {
+    python_version: string;
+    ortools_version: string;
+    numpy_version: string;
+    pydantic_version: string;
+    platform: string;
+  };
+  gate_specification: {
+    opsd_rules: number;
+    cvrp_rules: number;
+    synthetic_data_used: boolean;
+  };
+  dataset_checksums: DatasetChecksumEntry[];
 }

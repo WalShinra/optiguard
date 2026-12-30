@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
+import { loadProvenance } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Methodology | OptiGuard",
   description:
-    "Formal mathematical models for OPSD LP economic dispatch, CVRP routing, PSI distribution drift thresholds, pre-solve gate architecture, and dataset citations.",
+    "Formal mathematical models for OPSD LP and 24h Rolling MPC dispatch, CVRP ALNS + Set-Partitioning MILP and Held-Karp bounds, Wasserstein/KS/PSI drift, gate rules, and SHA-256 dataset provenance.",
 };
 
 const OPSD_RULES = [
@@ -124,12 +125,14 @@ const CVRP_RULES = [
   {
     code: "CVRP_FLEET_CAPACITY_EXCEEDED",
     severity: "ERROR",
-    condition: "Sum of customer demands > k * Q",
+    condition: "Sum of customer demands > k * Q (Set A fixed fleet)",
     impact: "Halts solver; total load exceeds fixed fleet capacity.",
   },
 ];
 
 export default function MethodologyPage() {
+  const provenance = loadProvenance();
+
   return (
     <div className="space-y-14">
       {/* Editorial Header */}
@@ -142,10 +145,12 @@ export default function MethodologyPage() {
             Methodology
           </h1>
           <p className="max-w-[68ch] text-[15px] leading-relaxed text-graphite">
-            Formal mathematical models for OPSD economic dispatch and CVRPLIB
-            vehicle routing, exact Population Stability Index (PSI) drift
-            definitions, pre-solve data gate architecture, and public dataset
-            citations.
+            Formal mathematical models for OPSD economic dispatch (LP, 24h
+            Rolling MPC, and KKT strong duality) and CVRPLIB vehicle routing
+            (ALNS + Set-Partitioning MILP and Held-Karp lower bounds),
+            distribution drift metrics (Wasserstein-1, KS, PSI, and Clark-Evans
+            spatial clustering), pre-solve gate rules, and SHA-256 dataset
+            provenance.
           </p>
         </div>
 
@@ -157,16 +162,19 @@ export default function MethodologyPage() {
             01 · Gate Architecture
           </a>
           <a href="#opsd-model" className="hover:text-cobalt">
-            02 · OPSD LP Dispatch
+            02 · OPSD LP &amp; MPC
           </a>
           <a href="#cvrp-model" className="hover:text-cobalt">
-            03 · CVRP Formulation
+            03 · CVRP ALNS-MIP &amp; LB
           </a>
           <a href="#drift-psi" className="hover:text-cobalt">
-            04 · PSI &amp; Drift Thresholds
+            04 · Wasserstein, KS &amp; PSI
           </a>
           <a href="#citations" className="hover:text-cobalt">
             05 · Official Citations
+          </a>
+          <a href="#provenance" className="hover:text-cobalt">
+            06 · SHA-256 Provenance
           </a>
         </nav>
       </header>
@@ -563,6 +571,22 @@ export default function MethodologyPage() {
                 in GLOP to extract exact continuous shadow prices λ<sub>t</sub>.
               </div>
             </div>
+
+            <div className="border-t border-ink/15 pt-3">
+              <div className="text-[10px] uppercase tracking-[0.12em] text-graphite">
+                24h Day-Ahead Rolling MPC, VoPI &amp; KKT Strong Duality
+              </div>
+              <div className="mt-1 text-xs text-graphite">
+                In European EPEX/ENTSO-E markets, prices clear 24 hours ahead.
+                OptiGuard compares four regimes: Greedy (no storage), Causal
+                Trailing-24h Quantile Arbitrage, 24h Day-Ahead Rolling-Horizon
+                MPC (7 sequential 24h LPs), and 168h Perfect-Foresight LP. The
+                Value of Perfect Information is VoPI = z<sub>MPC-24h</sub> - z
+                <sub>LP-168h</sub> ≥ 0. Every GLOP solve verifies primal-dual
+                KKT strong duality |c<sup>T</sup>x* - b<sup>T</sup>y*| ≤ 10
+                <sup>-4</sup> EUR.
+              </div>
+            </div>
           </div>
 
           <div className="space-y-3 lg:col-span-5">
@@ -611,6 +635,12 @@ export default function MethodologyPage() {
                   €0.00 when renewable surplus is curtailed (e.g. DK_1).
                 </dd>
               </div>
+              <div className="flex justify-between gap-4 py-2">
+                <dt className="font-semibold text-forest">VoPI (EUR)</dt>
+                <dd className="text-right text-graphite">
+                  Multi-day storage foresight premium (24h MPC minus 168h LP).
+                </dd>
+              </div>
             </dl>
           </div>
         </div>
@@ -623,7 +653,7 @@ export default function MethodologyPage() {
             SECTION 03
           </div>
           <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
-            Capacitated Vehicle Routing Problem (CVRP)
+            CVRP, Hybrid ALNS + Set-Partitioning MILP &amp; Lower Bounds
           </h2>
         </div>
 
@@ -632,7 +662,9 @@ export default function MethodologyPage() {
           undirected complete graph G = (V, E) with depot 0 ∈ V and customer set
           V<sub>c</sub> = V \ &#123;0&#125;. Every customer i ∈ V<sub>c</sub>{" "}
           has integer demand q<sub>i</sub> &gt; 0 and must be visited once by a
-          vehicle of capacity Q.
+          vehicle of capacity Q. Augerat Set A enforces a fixed fleet size k,
+          while Uchoa Set X minimizes total distance with unrestricted fleet
+          size.
         </p>
 
         <div className="grid gap-8 lg:grid-cols-12">
@@ -649,59 +681,70 @@ export default function MethodologyPage() {
 
             <div>
               <div className="text-[10px] uppercase tracking-[0.12em] text-graphite">
-                Objective Function
+                Set-Partitioning Route-Pool MILP (CBC Recombination)
               </div>
               <div className="mt-1 text-sm font-semibold">
-                minimize &nbsp; Σ<sub>k=1..K</sub> Σ<sub>i ∈ V</sub> Σ
-                <sub>j ∈ V, j ≠ i</sub> &nbsp; d<sub>ij</sub> · x<sub>ijk</sub>
+                minimize &nbsp; Σ<sub>r ∈ Ω</sub> c<sub>r</sub> · y<sub>r</sub>
+                &nbsp;&nbsp; s.t. &nbsp; Σ<sub>r ∈ Ω</sub> a<sub>ir</sub> · y
+                <sub>r</sub> = 1 &nbsp; ∀ i ∈ V<sub>c</sub> , &nbsp; y
+                <sub>r</sub> ∈ &#123;0, 1&#125;
               </div>
             </div>
 
             <div>
               <div className="text-[10px] uppercase tracking-[0.12em] text-graphite">
-                Visit, Flow Conservation &amp; Capacity Constraints
+                Intrinsic Held-Karp k-Forest + Radial Capacity Lower Bound
               </div>
               <div className="mt-1 text-sm">
-                Σ<sub>k=1..K</sub> Σ<sub>j ∈ V, j ≠ i</sub> x<sub>ijk</sub> = 1
-                &nbsp;&nbsp; ∀ i ∈ V<sub>c</sub>
+                LB<sub>CVRP</sub> = max( ⌈ L<sub>HK</sub>(π*) ⌉ , ⌈ (2 / Q) · Σ
+                <sub>i ∈ V_c</sub> q<sub>i</sub> · d<sub>0i</sub> ⌉ ) ≤ z*
               </div>
-              <div className="text-sm">
-                Σ<sub>i ∈ V, i ≠ h</sub> x<sub>ihk</sub> - Σ
-                <sub>j ∈ V, j ≠ h</sub> x<sub>hjk</sub> = 0 &nbsp;&nbsp; ∀ h ∈
-                V, k ∈ &#123;1..K&#125;
-              </div>
-              <div className="text-sm">
-                Σ<sub>i ∈ V_c</sub> q<sub>i</sub> · (Σ<sub>j ∈ V, j ≠ i</sub> x
-                <sub>ijk</sub>) ≤ Q &nbsp;&nbsp; ∀ k ∈ &#123;1..K&#125;
+              <div className="mt-1 text-xs text-graphite">
+                Combines 65 Polyak subgradient iterations on the Lagrangian
+                1-tree / 2k<sub>min</sub> depot-degree relaxation with the
+                Haimovich-Rinnooy Kan capacitated radial flow bound.
               </div>
             </div>
 
             <div>
               <div className="text-[10px] uppercase tracking-[0.12em] text-graphite">
-                Relative Optimality Gap to Published BKS
+                Relative Optimality Gaps (BKS &amp; Intrinsic LB)
               </div>
               <div className="mt-1 text-sm">
-                Gap (%) = 100 · (z - z<sub>BKS</sub>) / z<sub>BKS</sub>
+                Gap<sub>BKS</sub> (%) = 100 · (z - z<sub>BKS</sub>) / z
+                <sub>BKS</sub> , &nbsp;&nbsp; Gap<sub>LB</sub> (%) = 100 · (z -
+                LB<sub>CVRP</sub>) / LB<sub>CVRP</sub>
               </div>
             </div>
           </div>
 
           <div className="space-y-4 lg:col-span-5">
             <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
-              Metaheuristic Convergence Protocol
+              Metaheuristic &amp; Hybrid Matheuristic Protocol
             </h3>
             <p className="text-xs leading-relaxed text-graphite">
-              For each Augerat Set A and Uchoa Set X instance, OptiGuard runs
-              three OR-Tools Routing local search metaheuristics independently
-              under an identical 3,000 ms wall-clock budget:
+              For each Set A and Set X instance, OptiGuard benchmarks three
+              OR-Tools Routing metaheuristics (3,000 ms each) alongside its
+              custom deterministic hybrid solver:
             </p>
             <ul className="space-y-2 border-y border-ink/15 py-3 font-mono text-xs text-ink">
+              <li>
+                <span className="font-semibold text-[#7C3AED]">
+                  OPTIGUARD_ALNS_MIP
+                </span>{" "}
+                <span className="text-graphite">
+                  (Multi-γ Clarke-Wright savings + O(1)-delta Granular VND
+                  [2-opt, Or-opt-1/2/3, Swap, 2-opt*] + SplitMix64 ALNS
+                  [Shaw/Worst-Arc/Radial destroy, Regret-2/3 repair] + CBC
+                  Set-Partitioning MILP)
+                </span>
+              </li>
               <li>
                 <span className="font-semibold text-cobalt">
                   GUIDED_LOCAL_SEARCH
                 </span>{" "}
                 <span className="text-graphite">
-                  (penalizes long recurring arcs to escape local minima)
+                  (OR-Tools arc-penalty local minimum escape)
                 </span>
               </li>
               <li>
@@ -709,63 +752,73 @@ export default function MethodologyPage() {
                   SIMULATED_ANNEALING
                 </span>{" "}
                 <span className="text-graphite">
-                  (probabilistic acceptance of uphill moves with cooling)
+                  (OR-Tools probabilistic uphill acceptance)
                 </span>
               </li>
               <li>
                 <span className="font-semibold text-forest">TABU_SEARCH</span>{" "}
                 <span className="text-graphite">
-                  (short-term move prohibition memory for neighborhood escape)
+                  (OR-Tools short-term prohibition memory)
                 </span>
               </li>
             </ul>
-            <p className="text-xs leading-relaxed text-graphite">
-              An OR-Tools solution callback records every strict incumbent
-              improvement with elapsed wall-clock milliseconds, and the best
-              feasible trajectory is selected as the reported OR-Tools solution.
-            </p>
           </div>
         </div>
       </section>
 
-      {/* 04: PSI & Drift Thresholds */}
+      {/* 04: Wasserstein, KS, PSI & Spatial Drift */}
       <section id="drift-psi" className="space-y-6 scroll-mt-24">
         <div className="border-b border-ink/80 pb-3">
           <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
             SECTION 04
           </div>
           <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
-            Population Stability Index (PSI) &amp; Drift Thresholds
+            Multi-Scale Distribution &amp; Spatial Topology Drift
           </h2>
         </div>
 
         <p className="max-w-[74ch] text-sm leading-relaxed text-graphite">
-          OptiGuard tracks both input distribution drift (demand, load, prices,
-          renewable share) and downstream solver outcome drift (objective cost,
-          runtime, utilization, BKS gap) across seasonal pairs (DE_LU Summer vs
-          Winter), cross-country pairs (DE_LU vs DK_1), and routing scale shifts
-          (A-n32-k5 vs A-n60-k9).
+          OptiGuard pairs binned Population Stability Index (PSI) thresholds
+          with bin-free empirical transport and non-parametric hypothesis tests
+          across seasonal pairs (DE_LU Summer vs Winter), cross-country pairs
+          (DE_LU vs DK_1), routing scale shifts (A-n32-k5 vs A-n60-k9), and
+          spatial topology shifts (Augerat Set A vs Uchoa Set X).
         </p>
 
         <div className="grid gap-8 lg:grid-cols-12">
           <div className="space-y-4 border-l-2 border-ochre pl-5 font-mono text-xs leading-loose text-ink lg:col-span-6">
             <div>
               <div className="text-[10px] uppercase tracking-[0.12em] text-graphite">
-                Exact Population Stability Index Formula
+                Population Stability Index &amp; 1D Wasserstein-1 Distance
               </div>
               <div className="mt-1 text-sm font-semibold">
-                PSI = Σ<sub>b=1..B</sub> &nbsp; (p<sub>b</sub>
+                PSI = Σ<sub>b=1..10</sub> (p<sub>b</sub>
                 <sup>target</sup> - p<sub>b</sub>
                 <sup>base</sup>) · ln(p<sub>b</sub>
                 <sup>target</sup> / p<sub>b</sub>
                 <sup>base</sup>)
               </div>
+              <div className="mt-1 text-sm font-semibold">
+                W<sub>1</sub>(P, Q) = ∫<sub>-∞</sub>
+                <sup>+∞</sup> |F<sub>P</sub>(x) - F<sub>Q</sub>(x)| dx
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.12em] text-graphite">
+                Two-Sample Kolmogorov-Smirnov &amp; Clark-Evans Index
+              </div>
+              <div className="mt-1 text-sm">
+                D<sub>KS</sub> = sup<sub>x</sub> |F<sub>P</sub>(x) - F
+                <sub>Q</sub>(x)| , &nbsp;&nbsp; R = r̄<sub>obs</sub> / (1 / (2 ·
+                √(n / A)))
+              </div>
             </div>
             <p className="font-sans text-xs leading-relaxed text-graphite">
-              Bin edges are computed from B = 10 empirical quantiles of the
-              baseline sample with (-∞, +∞) outer boundaries so out-of-range
-              target observations are always captured. Empty bin proportions are
-              clipped to ε = 10<sup>-6</sup> to guarantee finite logarithms.
+              Scale-invariant shape W<sub>1</sub> divides each series by its
+              sample mean before integrating ECDF differences, separating pure
+              grid-size scaling from structural profile change. For CVRP,
+              Clark-Evans R &lt; 1 indicates customer clustering relative to
+              Spatial Poisson randomness (R ≈ 1).
             </p>
           </div>
 
@@ -827,11 +880,11 @@ export default function MethodologyPage() {
         </div>
 
         <div className="border-t border-ink/15 pt-4 font-mono text-xs text-graphite">
-          Secondary escalation triggers: Mean demand shift ≥ 10% (moderate) or ≥
-          20% (high); Renewable share shift ≥ 5 pts (moderate) or ≥ 15 pts
-          (high); Optimal objective shift ≥ 10% (moderate) or ≥ 25% (high); BKS
-          gap shift ≥ 0.50 pts (moderate) or ≥ 2.00 pts (high); Any increase in
-          missing-cell rate triggers HIGH_DRIFT.
+          Secondary escalation triggers: Two-sample KS p-value &lt; 0.01; Mean
+          demand shift ≥ 10% (moderate) or ≥ 20% (high); Renewable share shift ≥
+          5 pts (moderate) or ≥ 15 pts (high); Optimal objective shift ≥ 10%
+          (moderate) or ≥ 25% (high); BKS gap shift ≥ 0.50 pts (moderate) or ≥
+          2.00 pts (high); Any increase in missing-cell rate triggers HIGH_DRIFT.
         </div>
       </section>
 
@@ -842,7 +895,7 @@ export default function MethodologyPage() {
             SECTION 05
           </div>
           <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
-            Official Dataset Citations &amp; Provenance
+            Official Dataset Citations
           </h2>
         </div>
 
@@ -861,7 +914,8 @@ export default function MethodologyPage() {
               Hourly ENTSO-E Transparency electricity load, solar generation,
               wind generation, and day-ahead market prices for bidding zones
               DE_LU (Germany and Luxembourg) and DK_1 (Western Denmark),
-              including real DST missing-price observations in March 2020.
+              including real negative-price solar peaks in April 2020 and real
+              DST missing-price observations in March 2020.
             </p>
             <div className="border-l-2 border-ink/30 pl-3 font-mono text-[11px] leading-relaxed text-ink">
               Open Power System Data. 2020. Data Package Time series. Version
@@ -920,6 +974,126 @@ export default function MethodologyPage() {
           </article>
         </div>
       </section>
+
+      {/* 06: Cryptographic Dataset Provenance (SHA-256) */}
+      {provenance && (
+        <section id="provenance" className="space-y-6 scroll-mt-24">
+          <div className="border-b border-ink/80 pb-3">
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
+              SECTION 06
+            </div>
+            <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
+              Cryptographic Dataset Provenance (SHA-256)
+            </h2>
+          </div>
+
+          <p className="max-w-[74ch] text-sm leading-relaxed text-graphite">
+            Every static build embeds{" "}
+            <code className="font-mono text-xs text-ink">
+              web/public/data/provenance.json
+            </code>{" "}
+            generated directly by{" "}
+            <code className="font-mono text-xs text-ink">
+              optiguard benchmark
+            </code>
+            . All {provenance.dataset_checksums.length} input files come from
+            public benchmark releases with zero synthetic rows.
+          </p>
+
+          <div className="grid grid-cols-2 gap-4 border-y border-ink/15 py-4 font-mono text-xs sm:grid-cols-5">
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.1em] text-graphite">
+                Git Commit
+              </div>
+              <div className="mt-1 font-semibold text-ink">
+                {provenance.git_commit ?? "local"}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.1em] text-graphite">
+                Python Runtime
+              </div>
+              <div className="mt-1 font-semibold text-ink">
+                {provenance.environment.python_version}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.1em] text-graphite">
+                OR-Tools
+              </div>
+              <div className="mt-1 font-semibold text-ink">
+                {provenance.environment.ortools_version}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.1em] text-graphite">
+                Gate Rules
+              </div>
+              <div className="mt-1 font-semibold text-ink">
+                {provenance.gate_specification.opsd_rules} OPSD ·{" "}
+                {provenance.gate_specification.cvrp_rules} CVRP
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.1em] text-graphite">
+                Synthetic Data
+              </div>
+              <div className="mt-1 font-semibold text-forest">
+                {provenance.gate_specification.synthetic_data_used
+                  ? "TRUE"
+                  : "FALSE (0%)"}
+              </div>
+            </div>
+          </div>
+
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="SHA-256 dataset checksums"
+            className="atlas-table-region"
+          >
+            <table className="w-full border-collapse text-left font-mono text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-ink/20 text-[10px] uppercase tracking-[0.1em] text-graphite">
+                  <th scope="col" className="py-2 pr-3 font-medium">
+                    Domain
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    File Path
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                    Size (Bytes)
+                  </th>
+                  <th scope="col" className="py-2 pl-3 font-medium">
+                    SHA-256 Digest
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink/15">
+                {provenance.dataset_checksums.map((item) => (
+                  <tr key={item.file}>
+                    <td className="whitespace-nowrap py-2 pr-3 text-[11px] uppercase text-cobalt">
+                      {item.domain}
+                    </td>
+                    <th
+                      scope="row"
+                      className="whitespace-nowrap px-3 py-2 font-semibold text-ink"
+                    >
+                      {item.file}
+                    </th>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-graphite">
+                      {item.bytes.toLocaleString("en-US")}
+                    </td>
+                    <td className="py-2 pl-3 text-[11px] text-graphite break-all">
+                      {item.sha256}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

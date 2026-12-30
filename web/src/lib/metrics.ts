@@ -265,9 +265,20 @@ export function computePowerAxisMaxMw(values: (number | null | undefined)[]): nu
 /** Format CVRP fleet usage status comparing actual vehicles used against target k. */
 export function formatFleetUsageStatus(
   vehiclesUsed: number,
-  targetVehicles: number
+  targetVehicles: number,
+  isFixedFleet = true
 ): { withinTarget: boolean; excess: number; label: string } {
   const excess = Math.max(0, vehiclesUsed - targetVehicles);
+  if (!isFixedFleet) {
+    return {
+      withinTarget: true,
+      excess,
+      label:
+        excess > 0
+          ? `Free fleet (+${excess} vs cap LB)`
+          : "At capacity lower bound",
+    };
+  }
   if (excess > 0) {
     return {
       withinTarget: false,
@@ -281,4 +292,115 @@ export function formatFleetUsageStatus(
     label: "Within target fleet",
   };
 }
+
+export interface EcdfPoint {
+  x: number;
+  baselineCdf: number;
+  targetCdf: number;
+}
+
+export interface EcdfComparison {
+  minX: number;
+  maxX: number;
+  points: EcdfPoint[];
+  wasserstein1: number;
+  ksStatistic: number;
+  ksX: number;
+  ksBaselineCdf: number;
+  ksTargetCdf: number;
+}
+
+function upperBoundSorted(sorted: number[], val: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] <= val) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+/** Build real empirical CDF comparison points with exact Wasserstein-1 and KS supremum coordinates. */
+export function buildEmpiricalEcdfComparison(
+  baselineValues: number[],
+  targetValues: number[],
+  gridCount = 64
+): EcdfComparison {
+  const base = baselineValues
+    .filter((v) => Number.isFinite(v))
+    .slice()
+    .sort((a, b) => a - b);
+  const tgt = targetValues
+    .filter((v) => Number.isFinite(v))
+    .slice()
+    .sort((a, b) => a - b);
+
+  if (base.length === 0 || tgt.length === 0) {
+    return {
+      minX: 0,
+      maxX: 1,
+      points: [],
+      wasserstein1: 0,
+      ksStatistic: 0,
+      ksX: 0,
+      ksBaselineCdf: 0,
+      ksTargetCdf: 0,
+    };
+  }
+
+  const minX = Math.min(base[0], tgt[0]);
+  const maxX = Math.max(base[base.length - 1], tgt[tgt.length - 1]);
+
+  // Exact analytical W1 and KS across all sorted step knots
+  const knots = Array.from(new Set([...base, ...tgt])).sort((a, b) => a - b);
+  let w1 = 0;
+  let ksStat = 0;
+  let ksX = knots[0];
+  let ksBase = 0;
+  let ksTgt = 0;
+
+  for (let i = 0; i < knots.length; i += 1) {
+    const xVal = knots[i];
+    const fb = upperBoundSorted(base, xVal) / base.length;
+    const ft = upperBoundSorted(tgt, xVal) / tgt.length;
+    const diff = Math.abs(fb - ft);
+    if (diff > ksStat) {
+      ksStat = diff;
+      ksX = xVal;
+      ksBase = fb;
+      ksTgt = ft;
+    }
+    if (i < knots.length - 1) {
+      w1 += diff * (knots[i + 1] - xVal);
+    }
+  }
+
+  const steps = Math.max(8, gridCount);
+  const span = maxX - minX || 1;
+  const points: EcdfPoint[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const x = i === steps ? maxX : minX + (i / steps) * span;
+    points.push({
+      x,
+      baselineCdf: upperBoundSorted(base, x) / base.length,
+      targetCdf: upperBoundSorted(tgt, x) / tgt.length,
+    });
+  }
+
+  return {
+    minX,
+    maxX,
+    points,
+    wasserstein1: w1,
+    ksStatistic: ksStat,
+    ksX,
+    ksBaselineCdf: ksBase,
+    ksTargetCdf: ksTgt,
+  };
+}
+
 

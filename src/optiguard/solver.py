@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Literal
+from typing import Any, Literal
 
+import numpy as np
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 from ortools.linear_solver import pywraplp
 
+from optiguard.alns import (
+    _two_opt_intra_fast,
+    compute_held_karp_cvrp_lb,
+    run_optiguard_alns_mip,
+)
 from optiguard.gate import audit_cvrp, audit_opsd
 from optiguard.parsers import euc_2d_distance
 from optiguard.schemas import (
@@ -18,26 +24,37 @@ from optiguard.schemas import (
     CvrpNode,
     CvrpRouteDetail,
     EnergyDispatchInstance,
+    EnergyHourRecord,
     EnergyHourSchedule,
     MetaheuristicProfile,
     SolveResult,
 )
 
-OpsdMethod = Literal["greedy", "ortools"]
-CvrpMethod = Literal["greedy", "local_search", "ortools"]
+OpsdMethod = Literal["greedy", "quantile_arb", "rolling_mpc", "ortools"]
+CvrpMethod = Literal["greedy", "local_search", "alns_mip", "ortools"]
 CvrpMetaheuristic = Literal[
     "GUIDED_LOCAL_SEARCH",
     "SIMULATED_ANNEALING",
     "TABU_SEARCH",
+    "OPTIGUARD_ALNS_MIP",
 ]
 
-CVRP_METAHEURISTICS: tuple[CvrpMetaheuristic, ...] = (
+ORTOOLS_METAHEURISTICS: tuple[
+    Literal["GUIDED_LOCAL_SEARCH", "SIMULATED_ANNEALING", "TABU_SEARCH"], ...
+] = (
     "GUIDED_LOCAL_SEARCH",
     "SIMULATED_ANNEALING",
     "TABU_SEARCH",
 )
 
-_METAHEURISTIC_ENUM_MAP: dict[CvrpMetaheuristic, int] = {
+CVRP_METAHEURISTICS: tuple[CvrpMetaheuristic, ...] = (
+    "GUIDED_LOCAL_SEARCH",
+    "SIMULATED_ANNEALING",
+    "TABU_SEARCH",
+    "OPTIGUARD_ALNS_MIP",
+)
+
+_METAHEURISTIC_ENUM_MAP: dict[str, int] = {
     "GUIDED_LOCAL_SEARCH": routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH,
     "SIMULATED_ANNEALING": routing_enums_pb2.LocalSearchMetaheuristic.SIMULATED_ANNEALING,
     "TABU_SEARCH": routing_enums_pb2.LocalSearchMetaheuristic.TABU_SEARCH,
@@ -136,22 +153,12 @@ def _solve_opsd_greedy(instance: EnergyDispatchInstance) -> SolveResult:
     )
 
 
-def _solve_opsd_milp_modes(
-    instance: EnergyDispatchInstance,
-    time_limit_s: float,
-) -> list[int] | None:
-    """Resolve binary charge/discharge modes when negative prices are present."""
+def _solve_opsd_quantile_arb(instance: EnergyDispatchInstance) -> SolveResult:
+    """Causal trailing-24h quantile battery arbitrage heuristic with zero future lookahead."""
+    t0 = time.perf_counter()
     sys_cfg = instance.system
     records = instance.records
     n_hours = len(records)
-
-    solver = pywraplp.Solver.CreateSolver("CBC")
-    if solver is None:
-        solver = pywraplp.Solver.CreateSolver("SCIP")
-    if solver is None:
-        raise RuntimeError("No MILP backend (CBC/SCIP) available in OR-Tools.")
-
-    solver.SetTimeLimit(int(time_limit_s * 1000))
 
     eta_half = math.sqrt(sys_cfg.battery_efficiency)
     p_max = sys_cfg.battery_max_power_mw
@@ -159,111 +166,235 @@ def _solve_opsd_milp_modes(
     e_init = min(sys_cfg.battery_initial_soc_mwh, e_max)
     c_thermal = sys_cfg.installed_thermal_capacity_mw
 
-    soc_vars = [solver.NumVar(0.0, e_max, f"soc_{t}") for t in range(n_hours + 1)]
-    solver.Add(soc_vars[0] == e_init)
-    solver.Add(soc_vars[n_hours] >= e_init)
+    soc = e_init
+    schedule: list[EnergyHourSchedule] = []
+    seen_prices: list[float] = []
+    total_cost = 0.0
+    total_thermal = 0.0
+    total_load = 0.0
+    total_renewable = 0.0
+    total_curtailment = 0.0
+    total_charged = 0.0
+    total_discharged = 0.0
+    feasible = True
 
-    objective = solver.Objective()
-    objective.SetMinimization()
-
-    mode_vars = []
     for t, rec in enumerate(records):
         assert rec.load_mw is not None
         assert rec.solar_mw is not None
         assert rec.wind_mw is not None
         assert rec.price_eur_mwh is not None
 
+        price = rec.price_eur_mwh
         net_load = rec.load_mw - rec.solar_mw - rec.wind_mw
-        max_curtail = max(0.0, -net_load)
+        rem_hours = n_hours - t
 
-        th = solver.NumVar(0.0, c_thermal, f"thermal_{t}")
-        ch = solver.NumVar(0.0, p_max, f"charge_{t}")
-        dis = solver.NumVar(0.0, p_max, f"discharge_{t}")
-        curt = solver.NumVar(0.0, max_curtail, f"curtail_{t}")
-        is_charging = solver.BoolVar(f"is_charging_{t}")
+        # Compute minimum charge needed now so soc[n_hours] >= e_init remains reachable
+        max_future_charge_gain = max(0.0, (rem_hours - 1) * p_max * eta_half)
+        required_soc_next = max(0.0, e_init - max_future_charge_gain)
 
-        solver.Add(ch <= p_max * is_charging)
-        solver.Add(dis <= p_max * (1 - is_charging))
-        solver.Add(th + dis - ch - curt == net_load)
-        solver.Add(
-            soc_vars[t + 1] == soc_vars[t] + eta_half * ch - (1.0 / eta_half) * dis
+        window = seen_prices[-24:] if len(seen_prices) >= 4 else seen_prices
+        if window:
+            q_low = float(np.quantile(window, 0.30))
+            q_high = float(np.quantile(window, 0.72))
+        else:
+            q_low = price
+            q_high = price + 1e9
+
+        ch = 0.0
+        dis = 0.0
+        max_ch_soc = max(0.0, (e_max - soc) / eta_half) if e_max > 0 else 0.0
+        max_dis_soc = max(0.0, (soc - required_soc_next) * eta_half) if e_max > 0 else 0.0
+
+        if soc < required_soc_next:
+            # Mandatory terminal SoC recovery
+            need_ch = (required_soc_next - soc) / eta_half
+            ch = min(p_max, max_ch_soc, max(0.0, c_thermal - max(0.0, net_load)), need_ch)
+        elif net_load < 0.0:
+            # Absorb free renewable surplus before curtailing
+            ch = min(p_max, max_ch_soc, -net_load if price >= 0 else c_thermal - net_load)
+        elif price < 0.0 or (len(window) >= 4 and price <= q_low and (q_high - price) >= 3.0):
+            headroom_th = max(0.0, c_thermal - max(0.0, net_load))
+            ch = min(p_max, max_ch_soc, headroom_th)
+        elif len(window) >= 4 and price >= q_high and price > 0.0 and net_load > 0.0:
+            # Ensure efficiency spread covers round-trip loss
+            if q_low <= 0.0 or (price * sys_cfg.battery_efficiency > q_low):
+                dis = min(p_max, max_dis_soc, net_load)
+
+        residual = net_load + ch - dis
+        if residual >= 0.0:
+            th = residual
+            curt = 0.0
+        else:
+            th = 0.0
+            curt = -residual
+
+        if th > c_thermal + 1e-6:
+            feasible = False
+
+        soc = min(e_max, max(0.0, soc + eta_half * ch - dis / eta_half))
+        seen_prices.append(price)
+
+        hourly_cost = th * price
+        total_cost += hourly_cost
+        total_thermal += th
+        total_load += rec.load_mw
+        total_renewable += rec.solar_mw + rec.wind_mw
+        total_curtailment += curt
+        total_charged += ch
+        total_discharged += dis
+
+        schedule.append(
+            EnergyHourSchedule(
+                timestamp=rec.timestamp,
+                load_mw=round(rec.load_mw, 2),
+                solar_mw=round(rec.solar_mw, 2),
+                wind_mw=round(rec.wind_mw, 2),
+                net_load_mw=round(net_load, 2),
+                thermal_mw=round(th, 2),
+                battery_charge_mw=round(ch, 2),
+                battery_discharge_mw=round(dis, 2),
+                battery_soc_mwh=round(soc, 2),
+                curtailment_mw=round(curt, 2),
+                price_eur_mwh=round(price, 2),
+                hourly_cost_eur=round(hourly_cost, 2),
+            )
         )
-        objective.SetCoefficient(th, rec.price_eur_mwh)
-        mode_vars.append(is_charging)
 
-    status_code = solver.Solve()
-    if status_code not in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):
-        return None
-    return [1 if mv.solution_value() >= 0.5 else 0 for mv in mode_vars]
+    if soc < e_init - 1e-2:
+        feasible = False
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    mean_thermal = total_thermal / n_hours if n_hours else 0.0
+    thermal_util_pct = (
+        100.0 * mean_thermal / c_thermal if n_hours else 0.0
+    )
+    battery_cycles = total_discharged / e_max if e_max > 0 else 0.0
+    days = n_hours / 24.0 if n_hours else 1.0
+    battery_util_pct = 100.0 * (battery_cycles / days) if e_max > 0 else 0.0
+
+    return SolveResult(
+        domain="opsd",
+        instance_name=instance.name,
+        method="quantile_arb",
+        status="FEASIBLE" if feasible else "INFEASIBLE",
+        feasible=feasible,
+        objective_value=round(total_cost, 2),
+        objective_unit="EUR",
+        solve_time_ms=round(elapsed_ms, 3),
+        utilization_pct=round(thermal_util_pct, 2),
+        schedule=schedule,
+        metrics={
+            "lookahead_hours": 0,
+            "total_thermal_mwh": round(total_thermal, 2),
+            "total_load_mwh": round(total_load, 2),
+            "total_renewable_mwh": round(total_renewable, 2),
+            "renewable_share_pct": round(100.0 * total_renewable / total_load, 2)
+            if total_load
+            else 0.0,
+            "total_curtailment_mwh": round(total_curtailment, 2),
+            "battery_charged_mwh": round(total_charged, 2),
+            "battery_discharged_mwh": round(total_discharged, 2),
+            "battery_cycles": round(battery_cycles, 3),
+            "battery_utilization_pct": round(battery_util_pct, 2),
+            "thermal_utilization_pct": round(thermal_util_pct, 2),
+        },
+    )
 
 
-def _solve_opsd_ortools(
-    instance: EnergyDispatchInstance,
-    time_limit_s: float = 10.0,
-) -> SolveResult:
-    """Optimize thermal dispatch and battery scheduling with OR-Tools GLOP LP and extract shadow prices."""
-    t0 = time.perf_counter()
-    sys_cfg = instance.system
-    records = instance.records
+def _solve_opsd_window_lp(
+    records: list[EnergyHourRecord],
+    installed_thermal_capacity_mw: float,
+    battery_capacity_mwh: float,
+    battery_max_power_mw: float,
+    battery_efficiency: float,
+    soc_start_mwh: float,
+    enforce_terminal_soc_min: float | None,
+    terminal_soc_value_eur_mwh: float,
+    time_limit_s: float,
+) -> dict[str, Any] | None:
+    """Solve a single OPSD window LP/MILP+LP and extract exact duals and KKT duality gap."""
     n_hours = len(records)
+    eta_half = math.sqrt(battery_efficiency)
+    p_max = battery_max_power_mw
+    e_max = battery_capacity_mwh
+    e_start = min(max(0.0, soc_start_mwh), e_max)
+    c_thermal = installed_thermal_capacity_mw
 
     has_negative_prices = any(
         rec.price_eur_mwh is not None and rec.price_eur_mwh < 0.0 for rec in records
     )
     fixed_modes: list[int] | None = None
     backend_name = "GLOP"
+
     if has_negative_prices:
-        # Prevent simultaneous charging/discharging energy burning under negative prices
-        fixed_modes = _solve_opsd_milp_modes(instance, time_limit_s=time_limit_s)
+        milp = pywraplp.Solver.CreateSolver("CBC") or pywraplp.Solver.CreateSolver("SCIP")
+        if milp is None:
+            raise RuntimeError("No MILP backend (CBC/SCIP) available in OR-Tools.")
+        milp.SetTimeLimit(max(200, int(time_limit_s * 1000)))
+        m_soc = [milp.NumVar(0.0, e_max, f"msoc_{t}") for t in range(n_hours + 1)]
+        milp.Add(m_soc[0] == e_start)
+        if enforce_terminal_soc_min is not None:
+            milp.Add(m_soc[n_hours] >= min(e_max, enforce_terminal_soc_min))
+        m_obj = milp.Objective()
+        m_obj.SetMinimization()
+        if enforce_terminal_soc_min is None and abs(terminal_soc_value_eur_mwh) > 1e-9:
+            m_obj.SetCoefficient(m_soc[n_hours], -terminal_soc_value_eur_mwh)
+
+        mode_vars = []
+        for t, rec in enumerate(records):
+            assert rec.load_mw is not None and rec.solar_mw is not None
+            assert rec.wind_mw is not None and rec.price_eur_mwh is not None
+            nl = rec.load_mw - rec.solar_mw - rec.wind_mw
+            th = milp.NumVar(0.0, c_thermal, f"mth_{t}")
+            ch = milp.NumVar(0.0, p_max, f"mch_{t}")
+            dis = milp.NumVar(0.0, p_max, f"mdis_{t}")
+            curt = milp.NumVar(0.0, max(0.0, -nl), f"mcurt_{t}")
+            is_ch = milp.BoolVar(f"misch_{t}")
+            milp.Add(ch <= p_max * is_ch)
+            milp.Add(dis <= p_max * (1 - is_ch))
+            milp.Add(th + dis - ch - curt == nl)
+            milp.Add(m_soc[t + 1] == m_soc[t] + eta_half * ch - (1.0 / eta_half) * dis)
+            m_obj.SetCoefficient(th, rec.price_eur_mwh)
+            mode_vars.append(is_ch)
+
+        m_status = milp.Solve()
+        if m_status not in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):
+            return None
+        fixed_modes = [1 if mv.solution_value() >= 0.5 else 0 for mv in mode_vars]
         backend_name = "CBC+GLOP"
-        if fixed_modes is None:
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            return SolveResult(
-                domain="opsd",
-                instance_name=instance.name,
-                method="ortools",
-                status="INFEASIBLE",
-                feasible=False,
-                objective_value=None,
-                objective_unit="EUR",
-                solve_time_ms=round(elapsed_ms, 3),
-            )
 
     solver = pywraplp.Solver.CreateSolver("GLOP")
     if solver is None:
         raise RuntimeError("OR-Tools GLOP linear programming backend is unavailable.")
+    solver.SetTimeLimit(max(200, int(time_limit_s * 1000)))
 
-    solver.SetTimeLimit(int(time_limit_s * 1000))
+    soc_vars = [solver.NumVar(0.0, e_max, f"soc_{t}") for t in range(n_hours + 1)]
+    c_init = solver.Add(soc_vars[0] == e_start, "soc_init")
+    c_term = None
+    e_term_rhs = 0.0
+    if enforce_terminal_soc_min is not None:
+        e_term_rhs = min(e_max, enforce_terminal_soc_min)
+        c_term = solver.Add(soc_vars[n_hours] >= e_term_rhs, "soc_terminal")
 
-    eta_half = math.sqrt(sys_cfg.battery_efficiency)
-    p_max = sys_cfg.battery_max_power_mw
-    e_max = sys_cfg.battery_capacity_mwh
-    e_init = min(sys_cfg.battery_initial_soc_mwh, e_max)
-    c_thermal = sys_cfg.installed_thermal_capacity_mw
+    objective = solver.Objective()
+    objective.SetMinimization()
+    if enforce_terminal_soc_min is None and abs(terminal_soc_value_eur_mwh) > 1e-9:
+        objective.SetCoefficient(soc_vars[n_hours], -terminal_soc_value_eur_mwh)
 
     thermal_vars = []
     charge_vars = []
     discharge_vars = []
     curtail_vars = []
-    power_balance_constraints = []
-    soc_vars = [solver.NumVar(0.0, e_max, f"soc_{t}") for t in range(n_hours + 1)]
-
-    # Initial and terminal SoC constraints prevent draining initial storage for free
-    solver.Add(soc_vars[0] == e_init)
-    solver.Add(soc_vars[n_hours] >= e_init)
-
-    objective = solver.Objective()
-    objective.SetMinimization()
+    pb_constraints = []
+    net_loads: list[float] = []
+    bounded_vars: list[tuple[Any, float]] = [(v, e_max) for v in soc_vars]
 
     for t, rec in enumerate(records):
-        assert rec.load_mw is not None
-        assert rec.solar_mw is not None
-        assert rec.wind_mw is not None
-        assert rec.price_eur_mwh is not None
+        assert rec.load_mw is not None and rec.solar_mw is not None
+        assert rec.wind_mw is not None and rec.price_eur_mwh is not None
 
         net_load = rec.load_mw - rec.solar_mw - rec.wind_mw
         max_curtail = max(0.0, -net_load)
-
         ch_ub = p_max if (fixed_modes is None or fixed_modes[t] == 1) else 0.0
         dis_ub = p_max if (fixed_modes is None or fixed_modes[t] == 0) else 0.0
 
@@ -272,80 +403,58 @@ def _solve_opsd_ortools(
         dis = solver.NumVar(0.0, dis_ub, f"discharge_{t}")
         curt = solver.NumVar(0.0, max_curtail, f"curtail_{t}")
 
-        # Hourly power balance: thermal + discharge - charge - curtailment == net_load
-        # Its LP dual value is the exact hourly marginal cost (shadow price, EUR/MWh).
-        pb_constraint = solver.Add(
-            th + dis - ch - curt == net_load, f"power_balance_{t}"
-        )
-
-        # Battery energy balance across hour t -> t+1
+        pb = solver.Add(th + dis - ch - curt == net_load, f"power_balance_{t}")
         solver.Add(
-            soc_vars[t + 1] == soc_vars[t] + eta_half * ch - (1.0 / eta_half) * dis,
+            soc_vars[t + 1] - soc_vars[t] - eta_half * ch + (1.0 / eta_half) * dis == 0.0,
             f"soc_balance_{t}",
         )
-
         objective.SetCoefficient(th, rec.price_eur_mwh)
 
         thermal_vars.append(th)
         charge_vars.append(ch)
         discharge_vars.append(dis)
         curtail_vars.append(curt)
-        power_balance_constraints.append(pb_constraint)
+        pb_constraints.append(pb)
+        net_loads.append(net_load)
+        bounded_vars.extend(
+            [(th, c_thermal), (ch, ch_ub), (dis, dis_ub), (curt, max_curtail)]
+        )
 
     status_code = solver.Solve()
-    elapsed_ms = (time.perf_counter() - t0) * 1000.0
-
     if status_code not in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):
-        return SolveResult(
-            domain="opsd",
-            instance_name=instance.name,
-            method="ortools",
-            status="INFEASIBLE",
-            feasible=False,
-            objective_value=None,
-            objective_unit="EUR",
-            solve_time_ms=round(elapsed_ms, 3),
-        )
+        return None
+
+    primal_lp_obj = float(objective.Value())
+    dual_lp_obj = (
+        sum(float(pb_constraints[t].dual_value()) * net_loads[t] for t in range(n_hours))
+        + float(c_init.dual_value()) * e_start
+        + (float(c_term.dual_value()) * e_term_rhs if c_term is not None else 0.0)
+        + sum(min(0.0, float(v.reduced_cost())) * ub for v, ub in bounded_vars)
+    )
+    duality_gap = abs(primal_lp_obj - dual_lp_obj)
 
     schedule: list[EnergyHourSchedule] = []
     shadow_prices: list[float] = []
     divergent_shadow_hours = 0
-    total_cost = 0.0
-    total_thermal = 0.0
-    total_load = 0.0
-    total_renewable = 0.0
-    total_curtailment = 0.0
-    total_charged = 0.0
-    total_discharged = 0.0
 
     for t, rec in enumerate(records):
-        assert rec.load_mw is not None
-        assert rec.solar_mw is not None
-        assert rec.wind_mw is not None
-        assert rec.price_eur_mwh is not None
+        assert rec.load_mw is not None and rec.solar_mw is not None
+        assert rec.wind_mw is not None and rec.price_eur_mwh is not None
 
-        net_load = rec.load_mw - rec.solar_mw - rec.wind_mw
+        net_load = net_loads[t]
         th_val = max(0.0, thermal_vars[t].solution_value())
         ch_val = max(0.0, charge_vars[t].solution_value())
         dis_val = max(0.0, discharge_vars[t].solution_value())
         curt_val = max(0.0, curtail_vars[t].solution_value())
         soc_val = max(0.0, soc_vars[t + 1].solution_value())
 
-        raw_dual = float(power_balance_constraints[t].dual_value())
+        raw_dual = float(pb_constraints[t].dual_value())
         shadow_price = 0.0 if abs(raw_dual) < 1e-9 else round(raw_dual, 4)
         shadow_prices.append(shadow_price)
         if abs(shadow_price - rec.price_eur_mwh) > 0.01:
             divergent_shadow_hours += 1
 
         hourly_cost = th_val * rec.price_eur_mwh
-        total_cost += hourly_cost
-        total_thermal += th_val
-        total_load += rec.load_mw
-        total_renewable += rec.solar_mw + rec.wind_mw
-        total_curtailment += curt_val
-        total_charged += ch_val
-        total_discharged += dis_val
-
         schedule.append(
             EnergyHourSchedule(
                 timestamp=rec.timestamp,
@@ -364,40 +473,236 @@ def _solve_opsd_ortools(
             )
         )
 
+    return {
+        "status_code": status_code,
+        "backend_name": backend_name,
+        "schedule": schedule,
+        "shadow_prices": shadow_prices,
+        "divergent_shadow_hours": divergent_shadow_hours,
+        "terminal_soc": max(0.0, soc_vars[n_hours].solution_value()),
+        "primal_lp_obj": primal_lp_obj,
+        "dual_lp_obj": dual_lp_obj,
+        "duality_gap": duality_gap,
+    }
+
+
+def _package_opsd_schedule(
+    instance: EnergyDispatchInstance,
+    method: str,
+    status: Literal["OPTIMAL", "FEASIBLE"],
+    schedule: list[EnergyHourSchedule],
+    elapsed_ms: float,
+    extra_metrics: dict[str, Any] | None = None,
+) -> SolveResult:
+    sys_cfg = instance.system
+    n_hours = len(schedule)
+    e_max = sys_cfg.battery_capacity_mwh
+
+    # Recompute exact unrounded sum from thermal_mw * price_eur_mwh if needed, or sum exact products
+    total_cost = sum(
+        row.thermal_mw * (rec.price_eur_mwh or 0.0)
+        for row, rec in zip(schedule, instance.records)
+    )
+    total_thermal = sum(row.thermal_mw for row in schedule)
+    total_load = sum(row.load_mw for row in schedule)
+    total_renewable = sum(row.solar_mw + row.wind_mw for row in schedule)
+    total_curtailment = sum(row.curtailment_mw for row in schedule)
+    total_charged = sum(row.battery_charge_mw for row in schedule)
+    total_discharged = sum(row.battery_discharge_mw for row in schedule)
+
     mean_thermal = total_thermal / n_hours if n_hours else 0.0
     thermal_util_pct = (
         100.0 * mean_thermal / sys_cfg.installed_thermal_capacity_mw if n_hours else 0.0
     )
     battery_cycles = total_discharged / e_max if e_max > 0 else 0.0
-    # Daily throughput relative to one full cycle per day
     days = n_hours / 24.0 if n_hours else 1.0
     battery_util_pct = 100.0 * (battery_cycles / days) if e_max > 0 else 0.0
+
+    metrics: dict[str, Any] = {
+        "total_thermal_mwh": round(total_thermal, 2),
+        "total_load_mwh": round(total_load, 2),
+        "total_renewable_mwh": round(total_renewable, 2),
+        "renewable_share_pct": round(100.0 * total_renewable / total_load, 2)
+        if total_load
+        else 0.0,
+        "total_curtailment_mwh": round(total_curtailment, 2),
+        "battery_charged_mwh": round(total_charged, 2),
+        "battery_discharged_mwh": round(total_discharged, 2),
+        "battery_cycles": round(battery_cycles, 3),
+        "battery_utilization_pct": round(battery_util_pct, 2),
+        "thermal_utilization_pct": round(thermal_util_pct, 2),
+    }
+    if extra_metrics:
+        metrics.update(extra_metrics)
 
     return SolveResult(
         domain="opsd",
         instance_name=instance.name,
-        method="ortools",
-        status="OPTIMAL" if status_code == pywraplp.Solver.OPTIMAL else "FEASIBLE",
+        method=method,
+        status=status,
         feasible=True,
         objective_value=round(total_cost, 2),
         objective_unit="EUR",
         solve_time_ms=round(elapsed_ms, 3),
         utilization_pct=round(thermal_util_pct, 2),
         schedule=schedule,
-        metrics={
-            "solver_backend": backend_name,
-            "total_thermal_mwh": round(total_thermal, 2),
-            "total_load_mwh": round(total_load, 2),
-            "total_renewable_mwh": round(total_renewable, 2),
-            "renewable_share_pct": round(100.0 * total_renewable / total_load, 2)
-            if total_load
-            else 0.0,
-            "total_curtailment_mwh": round(total_curtailment, 2),
-            "battery_charged_mwh": round(total_charged, 2),
-            "battery_discharged_mwh": round(total_discharged, 2),
-            "battery_cycles": round(battery_cycles, 3),
-            "battery_utilization_pct": round(battery_util_pct, 2),
-            "thermal_utilization_pct": round(thermal_util_pct, 2),
+        metrics=metrics,
+    )
+
+
+def _solve_opsd_rolling_mpc(
+    instance: EnergyDispatchInstance,
+    window_hours: int = 24,
+    time_limit_s: float = 10.0,
+) -> SolveResult:
+    """Solve OPSD dispatch using sequential 24h Day-Ahead Rolling-Horizon MPC LPs.
+
+    In European day-ahead electricity auctions (EPEX SPOT / Nord Pool), hourly prices
+    clear once per day for the next 24-hour delivery block rather than 168 hours ahead.
+    Each daily LP optimizes its 24h block using a causal terminal SoC valuation equal to
+    the positive mean price of the current/trailing cleared day, and enforces terminal
+    storage restoration s_T >= E_init on the final block.
+    """
+    t0 = time.perf_counter()
+    sys_cfg = instance.system
+    records = instance.records
+    n_hours = len(records)
+    e_max = sys_cfg.battery_capacity_mwh
+    e_init = min(sys_cfg.battery_initial_soc_mwh, e_max)
+    eta_half = math.sqrt(sys_cfg.battery_efficiency)
+
+    full_schedule: list[EnergyHourSchedule] = []
+    all_shadows: list[float] = []
+    divergent_total = 0
+    curr_soc = e_init
+    blocks = [
+        records[start : min(n_hours, start + window_hours)]
+        for start in range(0, n_hours, window_hours)
+    ]
+    backends_used: set[str] = set()
+    max_block_duality_gap = 0.0
+
+    for b_idx, block in enumerate(blocks):
+        is_last = b_idx == len(blocks) - 1
+        positive_prices = [
+            r.price_eur_mwh
+            for r in block
+            if r.price_eur_mwh is not None and r.price_eur_mwh > 0.0
+        ]
+        # Causal continuation value of 1 MWh stored energy at end of 24h day-ahead window
+        mean_pos_price = (
+            sum(positive_prices) / len(positive_prices) if positive_prices else 0.0
+        )
+        terminal_val = mean_pos_price * eta_half
+
+        win_res = _solve_opsd_window_lp(
+            records=block,
+            installed_thermal_capacity_mw=sys_cfg.installed_thermal_capacity_mw,
+            battery_capacity_mwh=e_max,
+            battery_max_power_mw=sys_cfg.battery_max_power_mw,
+            battery_efficiency=sys_cfg.battery_efficiency,
+            soc_start_mwh=curr_soc,
+            enforce_terminal_soc_min=e_init if is_last else None,
+            terminal_soc_value_eur_mwh=0.0 if is_last else terminal_val,
+            time_limit_s=max(0.5, time_limit_s / max(1, len(blocks))),
+        )
+        if win_res is None:
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            return SolveResult(
+                domain="opsd",
+                instance_name=instance.name,
+                method="rolling_mpc",
+                status="INFEASIBLE",
+                feasible=False,
+                objective_value=None,
+                objective_unit="EUR",
+                solve_time_ms=round(elapsed_ms, 3),
+            )
+
+        backends_used.add(win_res["backend_name"])
+        full_schedule.extend(win_res["schedule"])
+        all_shadows.extend(win_res["shadow_prices"])
+        divergent_total += int(win_res["divergent_shadow_hours"])
+        curr_soc = float(win_res["terminal_soc"])
+        max_block_duality_gap = max(max_block_duality_gap, float(win_res["duality_gap"]))
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    backend_str = "CBC+GLOP" if "CBC+GLOP" in backends_used else "GLOP"
+    res = _package_opsd_schedule(
+        instance=instance,
+        method="rolling_mpc",
+        status="FEASIBLE",
+        schedule=full_schedule,
+        elapsed_ms=elapsed_ms,
+        extra_metrics={
+            "solver_backend": backend_str,
+            "lookahead_hours": window_hours,
+            "horizon_blocks": len(blocks),
+            "shadow_price_min_eur_mwh": round(min(all_shadows), 4) if all_shadows else None,
+            "shadow_price_max_eur_mwh": round(max(all_shadows), 4) if all_shadows else None,
+            "shadow_price_mean_eur_mwh": round(sum(all_shadows) / len(all_shadows), 4)
+            if all_shadows
+            else None,
+            "shadow_price_divergent_hours": divergent_total,
+            "max_block_duality_gap_eur": round(max_block_duality_gap, 8),
+        },
+    )
+    return res
+
+
+def _solve_opsd_ortools(
+    instance: EnergyDispatchInstance,
+    time_limit_s: float = 10.0,
+) -> SolveResult:
+    """Optimize 168h thermal dispatch and battery scheduling with OR-Tools GLOP LP and KKT duality certificate."""
+    t0 = time.perf_counter()
+    sys_cfg = instance.system
+    e_max = sys_cfg.battery_capacity_mwh
+    e_init = min(sys_cfg.battery_initial_soc_mwh, e_max)
+
+    win_res = _solve_opsd_window_lp(
+        records=instance.records,
+        installed_thermal_capacity_mw=sys_cfg.installed_thermal_capacity_mw,
+        battery_capacity_mwh=e_max,
+        battery_max_power_mw=sys_cfg.battery_max_power_mw,
+        battery_efficiency=sys_cfg.battery_efficiency,
+        soc_start_mwh=e_init,
+        enforce_terminal_soc_min=e_init,
+        terminal_soc_value_eur_mwh=0.0,
+        time_limit_s=time_limit_s,
+    )
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    if win_res is None:
+        return SolveResult(
+            domain="opsd",
+            instance_name=instance.name,
+            method="ortools",
+            status="INFEASIBLE",
+            feasible=False,
+            objective_value=None,
+            objective_unit="EUR",
+            solve_time_ms=round(elapsed_ms, 3),
+        )
+
+    shadow_prices: list[float] = win_res["shadow_prices"]
+    duality_gap = float(win_res["duality_gap"])
+    primal_obj = float(win_res["primal_lp_obj"])
+    dual_obj = float(win_res["dual_lp_obj"])
+
+    res = _package_opsd_schedule(
+        instance=instance,
+        method="ortools",
+        status="OPTIMAL" if win_res["status_code"] == pywraplp.Solver.OPTIMAL else "FEASIBLE",
+        schedule=win_res["schedule"],
+        elapsed_ms=elapsed_ms,
+        extra_metrics={
+            "solver_backend": win_res["backend_name"],
+            "lookahead_hours": len(instance.records),
+            "primal_objective_eur": round(primal_obj, 2),
+            "dual_objective_eur": round(dual_obj, 2),
+            "duality_gap_eur": round(duality_gap, 8),
+            "kkt_certified": duality_gap <= 1e-3,
             "shadow_price_min_eur_mwh": round(min(shadow_prices), 4)
             if shadow_prices
             else None,
@@ -409,9 +714,12 @@ def _solve_opsd_ortools(
             )
             if shadow_prices
             else None,
-            "shadow_price_divergent_hours": divergent_shadow_hours,
+            "shadow_price_divergent_hours": win_res["divergent_shadow_hours"],
         },
     )
+    # Preserve exact unrounded LP primal objective rounded to cents
+    res.objective_value = round(primal_obj, 2)
+    return res
 
 
 def solve_opsd(
@@ -420,7 +728,7 @@ def solve_opsd(
     time_limit_s: float = 10.0,
     enforce_gate: bool = True,
 ) -> SolveResult:
-    """Solve an OPSD dispatch instance with greedy or OR-Tools MILP."""
+    """Solve an OPSD dispatch instance with greedy, quantile_arb, rolling_mpc, or ortools."""
     audit = audit_opsd(instance)
     if enforce_gate and audit.status == "FAIL":
         return SolveResult(
@@ -438,6 +746,10 @@ def solve_opsd(
 
     if method == "greedy":
         result = _solve_opsd_greedy(instance)
+    elif method == "quantile_arb":
+        result = _solve_opsd_quantile_arb(instance)
+    elif method == "rolling_mpc":
+        result = _solve_opsd_rolling_mpc(instance, time_limit_s=time_limit_s)
     elif method == "ortools":
         result = _solve_opsd_ortools(instance, time_limit_s=time_limit_s)
     else:
@@ -508,27 +820,9 @@ def _two_opt_route(
     depot_idx: int,
     dist: list[list[int]],
 ) -> list[int]:
-    """Run intra-route 2-opt to local optimality."""
+    """Run O(1)-delta intra-route 2-opt to local optimality."""
     best = list(route)
-    n = len(best)
-    if n < 2:
-        return best
-
-    improved = True
-    while improved:
-        improved = False
-        best_cost = _route_distance(best, depot_idx, dist)
-        for i in range(n - 1):
-            for j in range(i + 1, n):
-                candidate = best[:i] + best[i : j + 1][::-1] + best[j + 1 :]
-                cand_cost = _route_distance(candidate, depot_idx, dist)
-                if cand_cost < best_cost:
-                    best = candidate
-                    best_cost = cand_cost
-                    improved = True
-                    break
-            if improved:
-                break
+    _two_opt_intra_fast(best, depot_idx, dist)
     return best
 
 
@@ -540,58 +834,54 @@ def _local_search_improve(
     dist: list[list[int]],
     max_passes: int = 100,
 ) -> list[list[int]]:
-    """Improve CVRP routes using intra-route 2-opt and inter/intra-route relocate."""
+    """Improve CVRP routes using O(1)-delta intra-route 2-opt and single-customer relocate."""
     routes = [list(r) for r in initial_routes if r]
     loads = [sum(demands[i] for i in r) for r in routes]
 
     for _ in range(max_passes):
         improved = False
 
-        # Step 1: 2-opt on each route
-        for r_idx in range(len(routes)):
-            old_cost = _route_distance(routes[r_idx], depot_idx, dist)
-            new_route = _two_opt_route(routes[r_idx], depot_idx, dist)
-            if _route_distance(new_route, depot_idx, dist) < old_cost:
-                routes[r_idx] = new_route
+        for r in routes:
+            if _two_opt_intra_fast(r, depot_idx, dist):
                 improved = True
 
-        # Step 2: Best-improvement relocate (single customer move within or across routes)
         best_delta = 0
         best_move: tuple[int, int, int, int] | None = None
 
-        for src_r in range(len(routes)):
-            src_route = routes[src_r]
-            src_cost = _route_distance(src_route, depot_idx, dist)
+        for src_r, src_route in enumerate(routes):
+            n_src = len(src_route)
             for src_pos, cust in enumerate(src_route):
                 cust_dem = demands[cust]
-                reduced_src = src_route[:src_pos] + src_route[src_pos + 1 :]
-                reduced_src_cost = _route_distance(reduced_src, depot_idx, dist)
+                prev_s = depot_idx if src_pos == 0 else src_route[src_pos - 1]
+                next_s = depot_idx if src_pos + 1 == n_src else src_route[src_pos + 1]
+                rem_delta = dist[prev_s][next_s] - dist[prev_s][cust] - dist[cust][next_s]
 
-                for dst_r in range(len(routes)):
+                for dst_r, dst_route in enumerate(routes):
                     if dst_r == src_r:
-                        for ins_pos in range(len(reduced_src) + 1):
-                            if ins_pos == src_pos:
+                        for ins_pos in range(n_src):
+                            if ins_pos == src_pos or ins_pos == src_pos + 1:
                                 continue
-                            cand = (
-                                reduced_src[:ins_pos] + [cust] + reduced_src[ins_pos:]
-                            )
-                            delta = _route_distance(cand, depot_idx, dist) - src_cost
+                            prev_d = depot_idx if ins_pos == 0 else src_route[ins_pos - 1]
+                            next_d = src_route[ins_pos]
+                            delta = rem_delta + dist[prev_d][cust] + dist[cust][next_d] - dist[prev_d][next_d]
                             if delta < best_delta:
                                 best_delta = delta
-                                best_move = (src_r, src_pos, dst_r, ins_pos)
+                                adj = ins_pos - 1 if ins_pos > src_pos else ins_pos
+                                best_move = (src_r, src_pos, dst_r, adj)
+                        if src_pos != n_src - 1:
+                            prev_d = src_route[-1]
+                            delta = rem_delta + dist[prev_d][cust] + dist[cust][depot_idx] - dist[prev_d][depot_idx]
+                            if delta < best_delta:
+                                best_delta = delta
+                                best_move = (src_r, src_pos, dst_r, n_src - 1)
                     else:
                         if loads[dst_r] + cust_dem > capacity:
                             continue
-                        dst_route = routes[dst_r]
-                        dst_cost = _route_distance(dst_route, depot_idx, dist)
-                        for ins_pos in range(len(dst_route) + 1):
-                            cand_dst = (
-                                dst_route[:ins_pos] + [cust] + dst_route[ins_pos:]
-                            )
-                            new_pair_cost = reduced_src_cost + _route_distance(
-                                cand_dst, depot_idx, dist
-                            )
-                            delta = new_pair_cost - (src_cost + dst_cost)
+                        n_dst = len(dst_route)
+                        for ins_pos in range(n_dst + 1):
+                            prev_d = depot_idx if ins_pos == 0 else dst_route[ins_pos - 1]
+                            next_d = depot_idx if ins_pos == n_dst else dst_route[ins_pos]
+                            delta = rem_delta + dist[prev_d][cust] + dist[cust][next_d] - dist[prev_d][next_d]
                             if delta < best_delta:
                                 best_delta = delta
                                 best_move = (src_r, src_pos, dst_r, ins_pos)
@@ -602,7 +892,6 @@ def _local_search_improve(
             loads[src_r] -= demands[cust]
             routes[dst_r].insert(ins_pos, cust)
             loads[dst_r] += demands[cust]
-            # Remove emptied routes
             if not routes[src_r]:
                 routes.pop(src_r)
                 loads.pop(src_r)
@@ -611,7 +900,6 @@ def _local_search_improve(
         if not improved:
             break
 
-    # Final 2-opt cleanup
     return [_two_opt_route(r, depot_idx, dist) for r in routes if r]
 
 
@@ -645,7 +933,6 @@ def _resolve_ortools_cvrp_setup(
     bks_k = len(instance.bks.routes) if instance.bks else 0
     target_vehicles = max(instance.num_vehicles or 0, bks_k, min_k)
     if bks_k == 0:
-        # Unconstrained fleet without a BKS hint: allow modest headroom for feasible packing
         target_vehicles += 2
     return (
         target_vehicles,
@@ -661,8 +948,9 @@ def _run_ortools_metaheuristic(
     depot_idx: int,
     demands: list[int],
     dist: list[list[int]],
-    metaheuristic: CvrpMetaheuristic,
+    metaheuristic: Literal["GUIDED_LOCAL_SEARCH", "SIMULATED_ANNEALING", "TABU_SEARCH"],
     time_limit_ms: int,
+    held_karp_lb: int | None = None,
 ) -> tuple[list[list[int]] | None, MetaheuristicProfile]:
     """Run one OR-Tools Routing metaheuristic and record real anytime convergence checkpoints."""
     target_vehicles, fixed_fleet, use_overflow, first_strategy = (
@@ -683,7 +971,6 @@ def _run_ortools_metaheuristic(
     routing.SetArcCostEvaluatorOfAllVehicles(transit_cb_idx)
 
     if use_overflow:
-        # High penalty lets metaheuristics escape tight bin-packing local optima without keeping the extra vehicle
         routing.SetFixedCostOfVehicle(overflow_penalty, target_vehicles)
 
     def demand_callback(from_index: int) -> int:
@@ -774,6 +1061,11 @@ def _run_ortools_metaheuristic(
         if bks_cost is not None and bks_cost > 0
         else None
     )
+    gap_lb = (
+        round(100.0 * (cost - held_karp_lb) / held_karp_lb, 3)
+        if held_karp_lb is not None and held_karp_lb > 0
+        else None
+    )
     within_fleet = (len(routes) <= target_vehicles) if fixed_fleet else True
     status_name: Literal["OPTIMAL", "FEASIBLE"] = (
         "OPTIMAL" if routing.status() == 1 else "FEASIBLE"
@@ -785,6 +1077,7 @@ def _run_ortools_metaheuristic(
         feasible=True,
         final_cost=float(cost),
         gap_to_bks_pct=gap_pct,
+        gap_to_lb_pct=gap_lb,
         runtime_ms=elapsed_ms,
         vehicles_used=len(routes),
         within_fleet_limit=within_fleet,
@@ -804,9 +1097,11 @@ def _package_cvrp_result(
     elapsed_ms: float,
     status_hint: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE"],
     audit_status: Literal["PASS", "WARN", "FAIL"],
+    held_karp_lb: int | None = None,
     extra_metrics: dict[str, object] | None = None,
     convergence_profile: CvrpConvergenceProfile | None = None,
 ) -> SolveResult:
+    lb_float = float(held_karp_lb) if held_karp_lb is not None else None
     if routes_idx is None:
         return SolveResult(
             domain="cvrp",
@@ -818,6 +1113,7 @@ def _package_cvrp_result(
             objective_unit="distance",
             solve_time_ms=round(elapsed_ms, 3),
             bks_cost=float(instance.bks.cost) if instance.bks else None,
+            lower_bound=lb_float,
             audit_status=audit_status,
             metrics=dict(extra_metrics or {}),
             convergence_profile=convergence_profile,
@@ -862,6 +1158,11 @@ def _package_cvrp_result(
         if bks_cost is not None and bks_cost > 0
         else None
     )
+    gap_lb = (
+        round(100.0 * (total_distance - lb_float) / lb_float, 3)
+        if lb_float is not None and lb_float > 0
+        else None
+    )
 
     fixed_fleet = _is_fixed_fleet_instance(instance)
     within_fleet_limit = (
@@ -873,11 +1174,14 @@ def _package_cvrp_result(
     metrics: dict[str, object] = {
         "vehicles_used": vehicles_used,
         "num_vehicles_limit": instance.num_vehicles,
+        "fixed_fleet_constraint": fixed_fleet,
         "within_fleet_limit": within_fleet_limit,
         "total_demand": total_demand,
         "max_route_load": max((r.load for r in route_details), default=0),
         "vehicle_capacity": instance.capacity,
     }
+    if held_karp_lb is not None:
+        metrics["held_karp_lb"] = held_karp_lb
     if extra_metrics:
         metrics.update(extra_metrics)
 
@@ -892,6 +1196,8 @@ def _package_cvrp_result(
         solve_time_ms=round(elapsed_ms, 3),
         bks_cost=bks_cost,
         gap_to_bks_pct=gap_pct,
+        lower_bound=lb_float,
+        gap_to_lb_pct=gap_lb,
         utilization_pct=round(util_pct, 2),
         routes=route_details,
         audit_status=audit_status,
@@ -905,11 +1211,7 @@ def solve_cvrp_metaheuristics(
     time_limit_s: float = 3.0,
     enforce_gate: bool = True,
 ) -> tuple[SolveResult, CvrpConvergenceProfile]:
-    """Run OR-Tools under 3 metaheuristics (GLS, SA, TS) with identical time limits.
-
-    Returns the best feasible metaheuristic solution as the primary SolveResult along
-    with the full anytime convergence profiles across all three metaheuristics.
-    """
+    """Run OR-Tools (GLS, SA, TS) and OptiGuard ALNS-MIP, returning best OR-Tools SolveResult and full 4-trajectory profile."""
     time_limit_ms = max(100, int(round(time_limit_s * 1000)))
     bks_cost = float(instance.bks.cost) if instance.bks else None
     audit = audit_cvrp(instance)
@@ -928,6 +1230,7 @@ def solve_cvrp_metaheuristics(
         conv = CvrpConvergenceProfile(
             instance_name=instance.name,
             bks_cost=bks_cost,
+            held_karp_lb=None,
             time_limit_ms=time_limit_ms,
             best_metaheuristic=None,
             metaheuristics=blocked_profiles,
@@ -953,10 +1256,20 @@ def solve_cvrp_metaheuristics(
     demands = [n.demand or 0 for n in nodes]
     dist = _build_distance_matrix(nodes)
 
+    target_vehicles, fixed_fleet, _, _ = _resolve_ortools_cvrp_setup(instance, demands)
+    hk_lb = compute_held_karp_cvrp_lb(
+        depot_idx=depot_idx,
+        demands=demands,
+        capacity=instance.capacity,
+        dist=dist,
+        fixed_vehicles=target_vehicles if fixed_fleet else None,
+        nodes=nodes,
+    )
+
     profiles: dict[str, MetaheuristicProfile] = {}
     routes_by_meta: dict[str, list[list[int]] | None] = {}
 
-    for meta in CVRP_METAHEURISTICS:
+    for meta in ORTOOLS_METAHEURISTICS:
         routes, profile = _run_ortools_metaheuristic(
             instance,
             nodes,
@@ -965,38 +1278,61 @@ def solve_cvrp_metaheuristics(
             dist,
             metaheuristic=meta,
             time_limit_ms=time_limit_ms,
+            held_karp_lb=hk_lb,
         )
         profiles[meta] = profile
         routes_by_meta[meta] = routes
 
-    feasible_metas = [
+    alns_routes, alns_profile = run_optiguard_alns_mip(
+        instance=instance,
+        nodes=nodes,
+        depot_idx=depot_idx,
+        demands=demands,
+        dist=dist,
+        fixed_fleet=fixed_fleet,
+        target_vehicles=target_vehicles,
+        held_karp_lb=hk_lb,
+        time_limit_ms=time_limit_ms,
+    )
+    profiles["OPTIGUARD_ALNS_MIP"] = alns_profile
+    routes_by_meta["OPTIGUARD_ALNS_MIP"] = alns_routes
+
+    def _rank_key(meta: str) -> tuple[float, int, float, int]:
+        prof = profiles[meta]
+        assert prof.final_cost is not None
+        last_elapsed = prof.trajectory[-1].elapsed_ms if prof.trajectory else prof.runtime_ms
+        fleet_penalty = 0 if prof.within_fleet_limit else 1
+        return (prof.final_cost, fleet_penalty, last_elapsed, CVRP_METAHEURISTICS.index(meta))  # type: ignore[arg-type]
+
+    feasible_all = [
         meta
         for meta in CVRP_METAHEURISTICS
         if profiles[meta].feasible
         and profiles[meta].final_cost is not None
         and routes_by_meta[meta] is not None
     ]
+    best_overall = min(feasible_all, key=_rank_key) if feasible_all else None
 
-    best_meta: CvrpMetaheuristic | None = None
-    if feasible_metas:
-        def _rank_key(meta: CvrpMetaheuristic) -> tuple[float, int, float, int]:
-            prof = profiles[meta]
-            assert prof.final_cost is not None
-            last_elapsed = prof.trajectory[-1].elapsed_ms if prof.trajectory else prof.runtime_ms
-            fleet_penalty = 0 if prof.within_fleet_limit else 1
-            return (prof.final_cost, fleet_penalty, last_elapsed, CVRP_METAHEURISTICS.index(meta))
-
-        best_meta = min(feasible_metas, key=_rank_key)
+    feasible_ortools = [
+        meta
+        for meta in ORTOOLS_METAHEURISTICS
+        if profiles[meta].feasible
+        and profiles[meta].final_cost is not None
+        and routes_by_meta[meta] is not None
+    ]
+    best_ortools = min(feasible_ortools, key=_rank_key) if feasible_ortools else None
 
     conv = CvrpConvergenceProfile(
         instance_name=instance.name,
         bks_cost=bks_cost,
+        held_karp_lb=float(hk_lb),
         time_limit_ms=time_limit_ms,
-        best_metaheuristic=best_meta,
+        best_metaheuristic=best_overall,
+        best_ortools_metaheuristic=best_ortools,
         metaheuristics=profiles,
     )
 
-    if best_meta is None:
+    if best_overall is None:
         total_ms = sum(p.runtime_ms for p in profiles.values())
         res = _package_cvrp_result(
             instance,
@@ -1009,31 +1345,192 @@ def solve_cvrp_metaheuristics(
             total_ms,
             "INFEASIBLE",
             audit.status,
+            held_karp_lb=hk_lb,
             extra_metrics={"metaheuristic": None},
             convergence_profile=conv,
         )
         return res, conv
 
-    best_profile = profiles[best_meta]
-    best_routes = routes_by_meta[best_meta]
+    best_prof = profiles[best_overall]
+    best_routes = routes_by_meta[best_overall]
+    best_method = "alns_mip" if best_overall == "OPTIGUARD_ALNS_MIP" else "ortools"
     status_hint: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE"] = (
-        "OPTIMAL" if best_profile.status == "OPTIMAL" else "FEASIBLE"
+        "OPTIMAL" if best_prof.status == "OPTIMAL" else "FEASIBLE"
     )
     res = _package_cvrp_result(
         instance,
-        "ortools",
+        best_method,
         best_routes,
         nodes,
         depot_idx,
         demands,
         dist,
-        best_profile.runtime_ms,
+        best_prof.runtime_ms,
         status_hint,
         audit.status,
-        extra_metrics={"metaheuristic": best_meta},
+        held_karp_lb=hk_lb,
+        extra_metrics={"metaheuristic": best_overall},
         convergence_profile=conv,
     )
     return res, conv
+
+
+def solve_cvrp_benchmark_suite(
+    instance: CvrpInstance,
+    time_limit_s: float = 3.0,
+    enforce_gate: bool = True,
+) -> tuple[SolveResult, SolveResult, CvrpConvergenceProfile]:
+    """Run all 3 OR-Tools metaheuristics and OptiGuard ALNS-MIP once, returning (ortools_best, alns_mip, convergence_profile)."""
+    time_limit_ms = max(100, int(round(time_limit_s * 1000)))
+    bks_cost = float(instance.bks.cost) if instance.bks else None
+    audit = audit_cvrp(instance)
+
+    if enforce_gate and audit.status == "FAIL":
+        _, conv = solve_cvrp_metaheuristics(
+            instance, time_limit_s=time_limit_s, enforce_gate=enforce_gate
+        )
+        blocked_or = solve_cvrp(instance, method="ortools", enforce_gate=True)
+        blocked_alns = solve_cvrp(instance, method="alns_mip", enforce_gate=True)
+        return blocked_or, blocked_alns, conv
+
+    nodes = sorted(instance.nodes, key=lambda n: n.node_id)
+    depot_idx = next(i for i, n in enumerate(nodes) if n.node_id == instance.depot_id)
+    demands = [n.demand or 0 for n in nodes]
+    dist = _build_distance_matrix(nodes)
+    target_vehicles, fixed_fleet, _, _ = _resolve_ortools_cvrp_setup(instance, demands)
+    hk_lb = compute_held_karp_cvrp_lb(
+        depot_idx=depot_idx,
+        demands=demands,
+        capacity=instance.capacity,
+        dist=dist,
+        fixed_vehicles=target_vehicles if fixed_fleet else None,
+        nodes=nodes,
+    )
+
+    profiles: dict[str, MetaheuristicProfile] = {}
+    routes_by_meta: dict[str, list[list[int]] | None] = {}
+
+    for meta in ORTOOLS_METAHEURISTICS:
+        routes, profile = _run_ortools_metaheuristic(
+            instance,
+            nodes,
+            depot_idx,
+            demands,
+            dist,
+            metaheuristic=meta,
+            time_limit_ms=time_limit_ms,
+            held_karp_lb=hk_lb,
+        )
+        profiles[meta] = profile
+        routes_by_meta[meta] = routes
+
+    alns_routes, alns_profile = run_optiguard_alns_mip(
+        instance=instance,
+        nodes=nodes,
+        depot_idx=depot_idx,
+        demands=demands,
+        dist=dist,
+        fixed_fleet=fixed_fleet,
+        target_vehicles=target_vehicles,
+        held_karp_lb=hk_lb,
+        time_limit_ms=time_limit_ms,
+    )
+    profiles["OPTIGUARD_ALNS_MIP"] = alns_profile
+    routes_by_meta["OPTIGUARD_ALNS_MIP"] = alns_routes
+
+    def _rank_key(meta: str) -> tuple[float, int, float, int]:
+        prof = profiles[meta]
+        assert prof.final_cost is not None
+        last_elapsed = prof.trajectory[-1].elapsed_ms if prof.trajectory else prof.runtime_ms
+        fleet_penalty = 0 if prof.within_fleet_limit else 1
+        return (prof.final_cost, fleet_penalty, last_elapsed, CVRP_METAHEURISTICS.index(meta))  # type: ignore[arg-type]
+
+    feasible_all = [
+        meta
+        for meta in CVRP_METAHEURISTICS
+        if profiles[meta].feasible
+        and profiles[meta].final_cost is not None
+        and routes_by_meta[meta] is not None
+    ]
+    best_overall = min(feasible_all, key=_rank_key) if feasible_all else None
+
+    feasible_or = [
+        meta
+        for meta in ORTOOLS_METAHEURISTICS
+        if profiles[meta].feasible
+        and profiles[meta].final_cost is not None
+        and routes_by_meta[meta] is not None
+    ]
+    best_ortools = min(feasible_or, key=_rank_key) if feasible_or else None
+
+    conv = CvrpConvergenceProfile(
+        instance_name=instance.name,
+        bks_cost=bks_cost,
+        held_karp_lb=float(hk_lb),
+        time_limit_ms=time_limit_ms,
+        best_metaheuristic=best_overall,
+        best_ortools_metaheuristic=best_ortools,
+        metaheuristics=profiles,
+    )
+
+    if best_ortools is None:
+        or_res = _package_cvrp_result(
+            instance,
+            "ortools",
+            None,
+            nodes,
+            depot_idx,
+            demands,
+            dist,
+            sum(profiles[m].runtime_ms for m in ORTOOLS_METAHEURISTICS),
+            "INFEASIBLE",
+            audit.status,
+            held_karp_lb=hk_lb,
+            extra_metrics={"metaheuristic": None},
+            convergence_profile=conv,
+        )
+    else:
+        or_prof = profiles[best_ortools]
+        or_res = _package_cvrp_result(
+            instance,
+            "ortools",
+            routes_by_meta[best_ortools],
+            nodes,
+            depot_idx,
+            demands,
+            dist,
+            or_prof.runtime_ms,
+            "OPTIMAL" if or_prof.status == "OPTIMAL" else "FEASIBLE",
+            audit.status,
+            held_karp_lb=hk_lb,
+            extra_metrics={"metaheuristic": best_ortools},
+            convergence_profile=conv,
+        )
+
+    alns_status: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE"] = (
+        "OPTIMAL"
+        if alns_profile.status == "OPTIMAL"
+        else ("FEASIBLE" if alns_routes is not None else "INFEASIBLE")
+    )
+    alns_res = _package_cvrp_result(
+        instance,
+        "alns_mip",
+        alns_routes,
+        nodes,
+        depot_idx,
+        demands,
+        dist,
+        alns_profile.runtime_ms,
+        alns_status,
+        audit.status,
+        held_karp_lb=hk_lb,
+        extra_metrics={
+            "metaheuristic": "OPTIGUARD_ALNS_MIP",
+            "operator_stats": alns_profile.operator_stats,
+        },
+        convergence_profile=conv,
+    )
+    return or_res, alns_res, conv
 
 
 def solve_cvrp(
@@ -1041,9 +1538,11 @@ def solve_cvrp(
     method: CvrpMethod = "ortools",
     time_limit_s: float = 5.0,
     enforce_gate: bool = True,
-    metaheuristic: CvrpMetaheuristic = "GUIDED_LOCAL_SEARCH",
+    metaheuristic: Literal[
+        "GUIDED_LOCAL_SEARCH", "SIMULATED_ANNEALING", "TABU_SEARCH"
+    ] = "GUIDED_LOCAL_SEARCH",
 ) -> SolveResult:
-    """Solve a CVRPLIB instance with greedy, local_search, or ortools."""
+    """Solve a CVRPLIB instance with greedy, local_search, alns_mip, or ortools."""
     audit = audit_cvrp(instance)
     if enforce_gate and audit.status == "FAIL":
         return SolveResult(
@@ -1064,13 +1563,32 @@ def solve_cvrp(
     depot_idx = next(i for i, n in enumerate(nodes) if n.node_id == instance.depot_id)
     demands = [n.demand or 0 for n in nodes]
     dist = _build_distance_matrix(nodes)
+    target_vehicles, fixed_fleet, _, _ = _resolve_ortools_cvrp_setup(instance, demands)
+    hk_lb = compute_held_karp_cvrp_lb(
+        depot_idx=depot_idx,
+        demands=demands,
+        capacity=instance.capacity,
+        dist=dist,
+        fixed_vehicles=target_vehicles if fixed_fleet else None,
+        nodes=nodes,
+    )
 
     t0 = time.perf_counter()
     if method == "greedy":
         routes = _construct_nearest_neighbor(depot_idx, demands, instance.capacity, dist)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return _package_cvrp_result(
-            instance, method, routes, nodes, depot_idx, demands, dist, elapsed_ms, "FEASIBLE", audit.status
+            instance,
+            method,
+            routes,
+            nodes,
+            depot_idx,
+            demands,
+            dist,
+            elapsed_ms,
+            "FEASIBLE",
+            audit.status,
+            held_karp_lb=hk_lb,
         )
 
     if method == "local_search":
@@ -1078,18 +1596,30 @@ def solve_cvrp(
         routes = _local_search_improve(init_routes, depot_idx, demands, instance.capacity, dist)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return _package_cvrp_result(
-            instance, method, routes, nodes, depot_idx, demands, dist, elapsed_ms, "FEASIBLE", audit.status
-        )
-
-    if method == "ortools":
-        time_limit_ms = max(100, int(round(time_limit_s * 1000)))
-        routes, profile = _run_ortools_metaheuristic(
             instance,
+            method,
+            routes,
             nodes,
             depot_idx,
             demands,
             dist,
-            metaheuristic=metaheuristic,
+            elapsed_ms,
+            "FEASIBLE",
+            audit.status,
+            held_karp_lb=hk_lb,
+        )
+
+    if method == "alns_mip":
+        time_limit_ms = max(100, int(round(time_limit_s * 1000)))
+        routes, profile = run_optiguard_alns_mip(
+            instance=instance,
+            nodes=nodes,
+            depot_idx=depot_idx,
+            demands=demands,
+            dist=dist,
+            fixed_fleet=fixed_fleet,
+            target_vehicles=target_vehicles,
+            held_karp_lb=hk_lb,
             time_limit_ms=time_limit_ms,
         )
         status_hint: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE"] = (
@@ -1108,6 +1638,42 @@ def solve_cvrp(
             profile.runtime_ms,
             status_hint,
             audit.status,
+            held_karp_lb=hk_lb,
+            extra_metrics={
+                "metaheuristic": "OPTIGUARD_ALNS_MIP",
+                "operator_stats": profile.operator_stats,
+            },
+        )
+
+    if method == "ortools":
+        time_limit_ms = max(100, int(round(time_limit_s * 1000)))
+        routes, profile = _run_ortools_metaheuristic(
+            instance,
+            nodes,
+            depot_idx,
+            demands,
+            dist,
+            metaheuristic=metaheuristic,
+            time_limit_ms=time_limit_ms,
+            held_karp_lb=hk_lb,
+        )
+        status_hint = (
+            "OPTIMAL"
+            if profile.status == "OPTIMAL"
+            else ("FEASIBLE" if routes is not None else "INFEASIBLE")
+        )
+        return _package_cvrp_result(
+            instance,
+            method,
+            routes,
+            nodes,
+            depot_idx,
+            demands,
+            dist,
+            profile.runtime_ms,
+            status_hint,
+            audit.status,
+            held_karp_lb=hk_lb,
             extra_metrics={"metaheuristic": metaheuristic},
         )
 
@@ -1122,13 +1688,19 @@ def solve_instance(
 ) -> SolveResult:
     """Dispatch solving to OPSD or CVRP based on instance domain."""
     if isinstance(instance, EnergyDispatchInstance):
-        if method == "local_search":
-            raise ValueError("Method 'local_search' applies to CVRP instances; use 'greedy' or 'ortools' for OPSD.")
+        if method in ("local_search", "alns_mip"):
+            raise ValueError(
+                f"Method '{method}' applies to CVRP instances; use 'greedy', 'quantile_arb', 'rolling_mpc', or 'ortools' for OPSD."
+            )
         return solve_opsd(
             instance,
             method=method,  # type: ignore[arg-type]
             time_limit_s=time_limit_s,
             enforce_gate=enforce_gate,
+        )
+    if method in ("quantile_arb", "rolling_mpc"):
+        raise ValueError(
+            f"Method '{method}' applies to OPSD instances; use 'greedy', 'local_search', 'alns_mip', or 'ortools' for CVRP."
         )
     return solve_cvrp(
         instance,
