@@ -62,7 +62,7 @@ export default function RootLayout({
           <footer className="border-t border-ink/15 bg-paper print:hidden">
             <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-2 px-4 py-5 font-mono text-[11px] tabular-nums text-graphite sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold text-ink">OPTIGUARD v0.2.0</span>
+                <span className="font-semibold text-ink">OPTIGUARD v1.0.0</span>
                 <span aria-hidden="true" className="text-ink/30">
                   ·
                 </span>

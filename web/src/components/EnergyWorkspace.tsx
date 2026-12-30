@@ -418,6 +418,35 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
       ? "WARN"
       : "PASS";
 
+  const solverBackend =
+    typeof ortoolsRes.metrics.solver_backend === "string"
+      ? ortoolsRes.metrics.solver_backend
+      : "GLOP";
+  const cbcStatus =
+    typeof ortoolsRes.metrics.cbc_status === "string"
+      ? ortoolsRes.metrics.cbc_status
+      : null;
+  const glopStatus =
+    typeof ortoolsRes.metrics.glop_status === "string"
+      ? ortoolsRes.metrics.glop_status
+      : ortoolsRes.status;
+  const lpKktGapEur =
+    typeof ortoolsRes.metrics.lp_kkt_gap_eur === "number"
+      ? ortoolsRes.metrics.lp_kkt_gap_eur
+      : Number(ortoolsRes.metrics.duality_gap_eur ?? 0);
+  const kktScope =
+    typeof ortoolsRes.metrics.kkt_scope === "string"
+      ? ortoolsRes.metrics.kkt_scope
+      : cbcStatus !== null
+        ? "fixed_binary_lp_subproblem"
+        : "global_convex_lp";
+  const milpGloballyOptimal =
+    typeof ortoolsRes.metrics.milp_globally_optimal === "boolean"
+      ? ortoolsRes.metrics.milp_globally_optimal
+      : cbcStatus !== null
+        ? cbcStatus === "OPTIMAL"
+        : null;
+
   return (
     <div className="space-y-8">
       {/* Formal A4 Print-Only Audit Header */}
@@ -457,9 +486,9 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
         </div>
       </div>
 
-      {/* Editorial Header + Underlined Dataset Switcher */}
-      <header className="space-y-6 border-b border-ink/20 pb-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between print:hidden">
+      {/* Editorial Header + Single-Row Dataset Switcher & Print Action */}
+      <header className="space-y-5 border-b border-ink/20 pb-8">
+        <div className="space-y-4 print:hidden">
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
               OPSD {instance.region ?? "DE_LU"} · 168H ECONOMIC DISPATCH
@@ -469,9 +498,9 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex flex-col gap-3 border-t border-ink/15 pt-4 lg:flex-row lg:items-center lg:justify-between">
             <div
-              className="flex flex-wrap items-center gap-6"
+              className="flex items-center gap-5 overflow-x-auto pb-1 lg:pb-0"
               role="group"
               aria-label="OPSD dataset"
             >
@@ -484,7 +513,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                     type="button"
                     onClick={() => handleDatasetSwitch(opt.key)}
                     aria-pressed={active}
-                    className={`relative inline-flex items-baseline gap-2 pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                    className={`relative inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
                       active
                         ? "font-semibold text-ink"
                         : "font-normal text-graphite hover:text-ink"
@@ -521,7 +550,7 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="atlas-btn px-3 py-1.5 font-mono text-[11px] font-medium text-ink"
+              className="atlas-btn shrink-0 self-start whitespace-nowrap px-3 py-1.5 font-mono text-[11px] font-medium text-ink lg:self-auto"
             >
               Print / Export Audit PDF
             </button>
@@ -665,10 +694,14 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                   <p className="font-sans text-xs text-graphite">
                     Zero missing cells. Activated{" "}
                     <strong className="font-mono font-semibold text-ink">
-                      {String(ortoolsRes.metrics.solver_backend ?? "CBC+GLOP")}
+                      {solverBackend}
                     </strong>{" "}
-                    binary charge/discharge mutual exclusion before GLOP shadow
-                    price extraction.
+                    binary charge/discharge mutual exclusion (CBC MILP:{" "}
+                    <strong className="font-mono font-semibold text-ink">
+                      {cbcStatus ?? "N/A"}
+                    </strong>
+                    ), followed by GLOP LP shadow price extraction on fixed
+                    binary modes (LP KKT gap {lpKktGapEur.toExponential(1)} EUR).
                   </p>
                 </div>
                 {negativePriceIndices.length > 0 && (
@@ -695,20 +728,60 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
               <div className="lg:pr-6">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-                    168h LP Oracle Cost
+                    {cbcStatus !== null
+                      ? "168h MILP+LP Cost"
+                      : "168h LP Oracle Cost"}
                   </span>
                   <StatusBadge status={ortoolsRes.status} />
                 </div>
                 <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-cobalt">
                   {formatEur(ortoolsRes.objective_value)}
                 </div>
-                <div className="mt-2 font-mono text-xs tabular-nums text-graphite">
-                  {String(ortoolsRes.metrics.solver_backend ?? "GLOP")} · KKT
-                  gap{" "}
-                  {Number(ortoolsRes.metrics.duality_gap_eur ?? 0).toExponential(
-                    1
-                  )}{" "}
-                  EUR
+                <div className="mt-2 space-y-0.5 font-mono text-[11px] tabular-nums text-graphite">
+                  {cbcStatus !== null ? (
+                    <>
+                      <div>
+                        CBC MILP:{" "}
+                        <strong
+                          className={
+                            cbcStatus === "OPTIMAL"
+                              ? "font-semibold text-forest"
+                              : "font-semibold text-ochre"
+                          }
+                        >
+                          {cbcStatus}
+                        </strong>
+                        {cbcStatus === "FEASIBLE" && " (not globally optimal)"}
+                      </div>
+                      <div>
+                        GLOP LP (fixed modes): {glopStatus} · KKT gap{" "}
+                        {lpKktGapEur.toExponential(1)} EUR
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        GLOP LP:{" "}
+                        <strong
+                          className={
+                            glopStatus === "OPTIMAL"
+                              ? "font-semibold text-forest"
+                              : "font-semibold text-ochre"
+                          }
+                        >
+                          {glopStatus}
+                        </strong>
+                      </div>
+                      <div>
+                        LP KKT gap: {lpKktGapEur.toExponential(1)} EUR (
+                        {kktScope === "global_convex_lp" &&
+                        glopStatus === "OPTIMAL"
+                          ? "global convex LP"
+                          : "LP subproblem"}
+                        )
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -1496,6 +1569,64 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                     <dt className="text-graphite">Greedy No-Battery</dt>
                     <dd className="text-graphite">
                       {formatEur(greedyRes.objective_value)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
+            {!isBlocked && (
+              <div className="border-b border-ink/15 pb-4">
+                <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-graphite">
+                  Solver Certification
+                </h2>
+                <dl className="space-y-1.5">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-graphite">Backend</dt>
+                    <dd className="font-semibold text-ink">{solverBackend}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-graphite">CBC MILP Status</dt>
+                    <dd
+                      className={
+                        cbcStatus === null
+                          ? "text-graphite"
+                          : cbcStatus === "OPTIMAL"
+                            ? "font-semibold text-forest"
+                            : "font-semibold text-ochre"
+                      }
+                    >
+                      {cbcStatus === null
+                        ? "Not used (convex LP)"
+                        : cbcStatus === "OPTIMAL" && milpGloballyOptimal !== false
+                          ? "OPTIMAL (global MILP)"
+                          : `${cbcStatus} (not globally optimal)`}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-graphite">GLOP LP Status</dt>
+                    <dd
+                      className={
+                        glopStatus === "OPTIMAL"
+                          ? "font-semibold text-forest"
+                          : "font-semibold text-ochre"
+                      }
+                    >
+                      {glopStatus}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-graphite">GLOP LP KKT Gap</dt>
+                    <dd className="text-ink">
+                      {lpKktGapEur.toExponential(1)} EUR
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-graphite">KKT Scope</dt>
+                    <dd className="text-right text-graphite">
+                      {kktScope === "fixed_binary_lp_subproblem"
+                        ? "Fixed-mode LP subproblem"
+                        : "Global convex LP"}
                     </dd>
                   </div>
                 </dl>

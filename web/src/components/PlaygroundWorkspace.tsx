@@ -11,10 +11,10 @@ import {
   type GateInstance,
 } from "@/lib/dataGate";
 import {
-  runBrowserSolverAsync,
   type BrowserCvrpCheckpoint,
   type BrowserSolveOutput,
 } from "@/lib/browserSolver";
+import { runBrowserSolverAsync } from "@/lib/solverRunner";
 import { formatEur, formatGapPct, formatNumber } from "@/lib/metrics";
 import { StatusBadge } from "./StatusBadge";
 
@@ -66,6 +66,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
   );
   const [uploadedFilename, setUploadedFilename] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [solverError, setSolverError] = useState<string | null>(null);
   const [budgetMs, setBudgetMs] = useState<number>(1000);
   const [isSolving, setIsSolving] = useState<boolean>(false);
   const [liveCheckpoint, setLiveCheckpoint] =
@@ -106,6 +107,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
     setActiveInstance(fresh);
     setUploadedFilename(null);
     setUploadError(null);
+    setSolverError(null);
     setLiveCheckpoint(null);
     setSolveResult(null);
   }
@@ -121,6 +123,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
       setUploadedFilename(file.name);
       setActiveInstance(cloneInstance(parsed));
       setUploadError(null);
+      setSolverError(null);
       setLiveCheckpoint(null);
       setSolveResult(null);
     } catch (err) {
@@ -137,6 +140,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
   function handleRunBrowserSolver() {
     if (!canSolve || isSolving) return;
     setIsSolving(true);
+    setSolverError(null);
     setLiveCheckpoint(null);
     setSolveResult(null);
 
@@ -150,7 +154,14 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
         setIsSolving(false);
         cancelSolverRef.current = null;
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : typeof err === "string"
+              ? err
+              : "Web Worker solver failed unexpectedly.";
+        setSolverError(msg);
         setIsSolving(false);
         cancelSolverRef.current = null;
       });
@@ -254,6 +265,14 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
     solveResult?.domain === "cvrp"
       ? solveResult.cost
       : liveCheckpoint?.cost ?? null;
+  const activeCvrpTrajectory =
+    solveResult?.domain === "cvrp"
+      ? solveResult.trajectory
+      : liveCheckpoint?.trajectory ?? [];
+  const activeCvrpElapsedMs =
+    solveResult?.domain === "cvrp"
+      ? solveResult.runtimeMs
+      : liveCheckpoint?.elapsedMs ?? 0;
 
   return (
     <div className="space-y-10">
@@ -291,6 +310,54 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
               onChange={handleFileChange}
               className="sr-only"
             />
+          </div>
+        </div>
+
+        {/* Brief Guided-Demo Strip */}
+        <div
+          aria-label="Guided demo walkthrough"
+          className="flex flex-col gap-2 border-t border-ink/15 pt-4 text-xs text-graphite lg:flex-row lg:items-center lg:justify-between"
+        >
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-cobalt">
+            Guided Demo
+          </span>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1.5">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[10px] font-semibold text-ink">
+                01.
+              </span>
+              <span>Click</span>
+              <button
+                type="button"
+                onClick={() => selectPreset("de_lu_raw_issues")}
+                className={`border-b font-mono text-[11px] font-semibold transition-colors ${
+                  selectedPreset === "de_lu_raw_issues"
+                    ? "border-vermilion text-vermilion"
+                    : "border-ink/40 text-ink hover:border-vermilion hover:text-vermilion"
+                }`}
+              >
+                de_lu_raw_issues
+              </button>
+              <span>to inspect a real blocked DST failure.</span>
+            </span>
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[10px] font-semibold text-ink">
+                02.
+              </span>
+              <span>Switch to</span>
+              <button
+                type="button"
+                onClick={() => selectPreset("A-n32-k5")}
+                className={`border-b font-mono text-[11px] font-semibold transition-colors ${
+                  selectedPreset === "A-n32-k5"
+                    ? "border-cobalt text-cobalt"
+                    : "border-ink/40 text-ink hover:border-cobalt hover:text-cobalt"
+                }`}
+              >
+                A-n32-k5
+              </button>
+              <span>to run the live browser solver.</span>
+            </span>
           </div>
         </div>
 
@@ -414,6 +481,15 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
               </button>
             )}
           </div>
+
+          {solverError && (
+            <div
+              role="alert"
+              className="border-l-2 border-vermilion bg-[rgba(185,28,28,0.04)] px-3.5 py-2.5 font-mono text-xs text-vermilion"
+            >
+              Worker error: {solverError}
+            </div>
+          )}
         </div>
       </section>
 
@@ -446,7 +522,7 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
               Findings Count
             </div>
-            <div className="mt-2 font-serif text-4xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
+            <div className="mt-2 whitespace-nowrap font-serif text-[26px] font-normal leading-none tracking-[-0.02em] tabular-nums text-ink xl:text-[32px]">
               {report.error_count} ERR / {report.warning_count} WARN
             </div>
             <div className="mt-2 font-mono text-xs text-graphite">
@@ -506,9 +582,10 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
       </section>
 
       {/* Live Web Worker Solver Output Canvas */}
-      {(isSolving || solveResult || liveCheckpoint) && (
+      {(isSolving || solveResult || liveCheckpoint || solverError) && (
         <section
           aria-label="Browser Web Worker solver result"
+          aria-live="polite"
           className="space-y-5 border-y border-ink/80 py-6"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -522,15 +599,50 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
                   : `Bellman DP Battery Schedule (${report.instance_name})`}
               </h2>
             </div>
-            {solveResult && (
+            {isSolving ? (
+              <span className="font-mono text-xs tabular-nums text-cobalt">
+                Running in Web Worker ({activeCvrpElapsedMs.toFixed(0)} /{" "}
+                {budgetMs} ms
+                {liveCheckpoint?.iterations !== undefined
+                  ? ` · ${liveCheckpoint.iterations} ALNS iters`
+                  : ""}
+                )
+              </span>
+            ) : solveResult ? (
               <span className="font-mono text-xs tabular-nums text-forest">
                 Completed in{" "}
                 {solveResult.domain === "cvrp"
                   ? `${solveResult.runtimeMs.toFixed(1)} ms (${solveResult.iterations} ALNS iters)`
                   : `${solveResult.runtimeMs.toFixed(1)} ms (161 SoC states x ${solveResult.schedule.length}h)`}
               </span>
-            )}
+            ) : null}
           </div>
+
+          {isSolving && activeInstance.domain === "cvrp" && (
+            <div className="space-y-1.5">
+              <div className="h-1.5 w-full bg-ink/10">
+                <div
+                  className="atlas-bar h-full bg-cobalt"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(8, (activeCvrpElapsedMs / Math.max(1, budgetMs)) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap justify-between font-mono text-[11px] tabular-nums text-graphite">
+                <span>
+                  {activeCvrpCost !== null
+                    ? `Current incumbent: ${formatNumber(activeCvrpCost)}`
+                    : "Constructing Clarke-Wright + Granular VND seed..."}
+                </span>
+                <span>
+                  Checkpoints: {activeCvrpTrajectory.length}
+                </span>
+              </div>
+            </div>
+          )}
 
           {activeInstance.domain === "cvrp" &&
             activeCvrpRoutes &&
@@ -568,6 +680,50 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
               const depotPt = depot ? proj(depot.x, depot.y) : null;
               const doneCvrp =
                 solveResult?.domain === "cvrp" ? solveResult : null;
+              const liveGapToBks =
+                cvrpInst.bks_cost &&
+                cvrpInst.bks_cost > 0 &&
+                activeCvrpCost !== null
+                  ? ((100 * (activeCvrpCost - cvrpInst.bks_cost)) /
+                      cvrpInst.bks_cost)
+                  : null;
+
+              // Compact anytime convergence sparkline
+              const CW = 360;
+              const CH = 110;
+              const CPL = 42;
+              const CPR = 14;
+              const CPT = 14;
+              const CPB = 22;
+              const cPlotW = CW - CPL - CPR;
+              const cPlotH = CH - CPT - CPB;
+              const trajMaxMs = Math.max(
+                budgetMs,
+                activeCvrpElapsedMs,
+                ...activeCvrpTrajectory.map((pt) => pt.elapsed_ms),
+                1
+              );
+              const trajCosts = [
+                ...activeCvrpTrajectory.map((pt) => pt.cost),
+                ...(cvrpInst.bks_cost ? [cvrpInst.bks_cost] : []),
+              ];
+              const minCost = trajCosts.length > 0 ? Math.min(...trajCosts) : 0;
+              const maxCost = trajCosts.length > 0 ? Math.max(...trajCosts) : 1;
+              const costPad = Math.max(2, (maxCost - minCost) * 0.12);
+              const cMin = Math.max(0, minCost - costPad);
+              const cMax = maxCost + costPad;
+              const cxFor = (ms: number) =>
+                CPL + (Math.min(trajMaxMs, Math.max(0, ms)) / trajMaxMs) * cPlotW;
+              const cyFor = (c: number) =>
+                CPT + cPlotH - ((c - cMin) / (cMax - cMin || 1)) * cPlotH;
+              let trajPath = "";
+              if (activeCvrpTrajectory.length > 0) {
+                trajPath = `M${cxFor(activeCvrpTrajectory[0].elapsed_ms).toFixed(1)},${cyFor(activeCvrpTrajectory[0].cost).toFixed(1)}`;
+                for (let i = 1; i < activeCvrpTrajectory.length; i += 1) {
+                  trajPath += ` H${cxFor(activeCvrpTrajectory[i].elapsed_ms).toFixed(1)} V${cyFor(activeCvrpTrajectory[i].cost).toFixed(1)}`;
+                }
+                trajPath += ` H${cxFor(Math.max(activeCvrpElapsedMs, activeCvrpTrajectory[activeCvrpTrajectory.length - 1].elapsed_ms)).toFixed(1)}`;
+              }
 
               return (
                 <div className="grid gap-6 lg:grid-cols-12">
@@ -629,50 +785,155 @@ export function PlaygroundWorkspace({ presets }: PlaygroundWorkspaceProps) {
 
                   <div className="flex flex-col justify-between space-y-4 font-mono text-xs tabular-nums lg:col-span-4">
                     <dl className="divide-y divide-ink/15 border-y border-ink/15">
-                      <div className="flex justify-between py-2.5">
+                      <div className="flex justify-between py-2">
                         <dt className="text-graphite">Incumbent Distance</dt>
                         <dd className="text-base font-semibold text-ink">
                           {formatNumber(activeCvrpCost)}
                         </dd>
                       </div>
+                      {cvrpInst.bks_cost !== null &&
+                        cvrpInst.bks_cost !== undefined && (
+                          <div className="flex justify-between py-2">
+                            <dt className="text-graphite">Published BKS</dt>
+                            <dd className="text-ink">
+                              {formatNumber(cvrpInst.bks_cost)}
+                            </dd>
+                          </div>
+                        )}
+                      {(doneCvrp?.gapToBksPct !== null &&
+                        doneCvrp?.gapToBksPct !== undefined) ||
+                      liveGapToBks !== null ? (
+                        <div className="flex justify-between py-2">
+                          <dt className="text-graphite">Distance vs BKS</dt>
+                          <dd
+                            className={`font-semibold ${
+                              (doneCvrp?.gapToBksPct ?? liveGapToBks ?? 99) <=
+                              0.5
+                                ? "text-forest"
+                                : "text-cobalt"
+                            }`}
+                          >
+                            {formatGapPct(
+                              doneCvrp?.gapToBksPct ?? liveGapToBks
+                            )}
+                          </dd>
+                        </div>
+                      ) : null}
                       {doneCvrp && (
-                        <>
-                          <div className="flex justify-between py-2.5">
-                            <dt className="text-graphite">
-                              Held-Karp + Radial LB
-                            </dt>
-                            <dd className="font-semibold text-ink">
-                              {formatNumber(doneCvrp.heldKarpLb)}
-                            </dd>
-                          </div>
-                          {doneCvrp.gapToBksPct !== null && (
-                            <div className="flex justify-between py-2.5">
-                              <dt className="text-graphite">Gap to BKS</dt>
-                              <dd className="font-semibold text-forest">
-                                {formatGapPct(doneCvrp.gapToBksPct)}
-                              </dd>
-                            </div>
-                          )}
-                          <div className="flex justify-between py-2.5">
-                            <dt className="text-graphite">Vehicles Used</dt>
-                            <dd className="text-ink">
-                              {doneCvrp.vehiclesUsed}
-                              {cvrpInst.num_vehicles
-                                ? ` / ${cvrpInst.num_vehicles}`
-                                : ""}
-                            </dd>
-                          </div>
-                          <div className="flex justify-between py-2.5">
-                            <dt className="text-graphite">
-                              Anytime Checkpoints
-                            </dt>
-                            <dd className="text-ink">
-                              {doneCvrp.trajectory.length}
-                            </dd>
-                          </div>
-                        </>
+                        <div className="flex justify-between py-2">
+                          <dt className="text-graphite">
+                            Held-Karp + Radial LB
+                          </dt>
+                          <dd className="font-semibold text-ink">
+                            {formatNumber(doneCvrp.heldKarpLb)}
+                          </dd>
+                        </div>
                       )}
+                      <div className="flex justify-between py-2">
+                        <dt className="text-graphite">Vehicles Used</dt>
+                        <dd className="text-ink">
+                          {activeCvrpRoutes.length}
+                          {cvrpInst.num_vehicles
+                            ? ` / ${cvrpInst.num_vehicles}`
+                            : ""}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <dt className="text-graphite">Anytime Checkpoints</dt>
+                        <dd className="text-ink">
+                          {activeCvrpTrajectory.length}
+                        </dd>
+                      </div>
                     </dl>
+
+                    {activeCvrpTrajectory.length > 0 && (
+                      <div className="atlas-canvas border border-ink/15 p-2">
+                        <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-[0.08em] text-graphite">
+                          <span>Live Convergence</span>
+                          <span>{activeCvrpElapsedMs.toFixed(0)} ms</span>
+                        </div>
+                        <svg
+                          viewBox={`0 0 ${CW} ${CH}`}
+                          role="img"
+                          aria-label={`Anytime CVRP convergence curve reaching distance ${activeCvrpCost}`}
+                          className="h-auto w-full"
+                        >
+                          <line
+                            x1={CPL}
+                            y1={CPT + cPlotH}
+                            x2={CPL + cPlotW}
+                            y2={CPT + cPlotH}
+                            stroke="#151412"
+                            strokeOpacity={0.3}
+                          />
+                          <line
+                            x1={CPL}
+                            y1={CPT}
+                            x2={CPL}
+                            y2={CPT + cPlotH}
+                            stroke="#151412"
+                            strokeOpacity={0.3}
+                          />
+                          {cvrpInst.bks_cost !== null &&
+                            cvrpInst.bks_cost !== undefined && (
+                              <g>
+                                <line
+                                  x1={CPL}
+                                  y1={cyFor(cvrpInst.bks_cost)}
+                                  x2={CPL + cPlotW}
+                                  y2={cyFor(cvrpInst.bks_cost)}
+                                  stroke="#15803D"
+                                  strokeWidth={1.2}
+                                  strokeDasharray="4 3"
+                                />
+                                <text
+                                  x={CPL - 4}
+                                  y={cyFor(cvrpInst.bks_cost) + 3}
+                                  textAnchor="end"
+                                  className="fill-forest font-mono text-[8px]"
+                                >
+                                  {formatNumber(cvrpInst.bks_cost)}
+                                </text>
+                              </g>
+                            )}
+                          {trajPath && (
+                            <path
+                              d={trajPath}
+                              fill="none"
+                              stroke="#1D4ED8"
+                              strokeWidth={1.8}
+                            />
+                          )}
+                          {activeCvrpTrajectory.map((pt, idx) => (
+                            <circle
+                              key={`cp-${idx}`}
+                              cx={cxFor(pt.elapsed_ms)}
+                              cy={cyFor(pt.cost)}
+                              r={2.4}
+                              fill="#FFFFFF"
+                              stroke="#1D4ED8"
+                              strokeWidth={1.3}
+                            />
+                          ))}
+                          <text
+                            x={CPL}
+                            y={CH - 5}
+                            className="fill-graphite font-mono text-[8px]"
+                          >
+                            0 ms
+                          </text>
+                          <text
+                            x={CPL + cPlotW}
+                            y={CH - 5}
+                            textAnchor="end"
+                            className="fill-graphite font-mono text-[8px]"
+                          >
+                            {Math.round(trajMaxMs)} ms
+                          </text>
+                        </svg>
+                      </div>
+                    )}
+
                     <p className="font-sans text-xs leading-relaxed text-graphite">
                       Solved entirely client-side inside an isolated browser Web
                       Worker using Clarke-Wright savings, O(1)-delta granular

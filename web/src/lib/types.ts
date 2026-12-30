@@ -382,3 +382,80 @@ export interface ProvenanceData {
   };
   dataset_checksums: DatasetChecksumEntry[];
 }
+
+export interface MultiseedInstanceStat {
+  instance: string;
+  dimension: number;
+  capacity: number;
+  num_vehicles: number;
+  fixed_fleet: boolean;
+  bks_cost: number | null;
+  lower_bound: number | null;
+  num_seeds: number;
+  feasible_seeds: number;
+  within_fleet_limit_seeds: number;
+  mean_cost: number;
+  std_cost: number;
+  best_cost: number;
+  worst_cost: number;
+  mean_gap_to_bks_pct: number | null;
+  std_gap_to_bks_pct: number | null;
+  best_gap_to_bks_pct: number | null;
+  worst_gap_to_bks_pct: number | null;
+  mean_runtime_ms: number;
+  std_runtime_ms: number;
+  seed_costs: number[];
+  seed_runtimes_ms: number[];
+}
+
+export interface MultiseedStatsData {
+  generated_at: string;
+  git_commit: string | null;
+  protocol: {
+    description: string;
+    std_definition: string;
+    execution_mode: string;
+  };
+  hardware: {
+    cpu_model: string;
+    logical_cores: number;
+    memory_gb: number;
+    system: string;
+    machine: string;
+    platform: string;
+  };
+  environment: {
+    optiguard_version: string;
+    python_version: string;
+    ortools_version: string;
+    numpy_version: string;
+    pydantic_version: string;
+  };
+  solver_parameters: {
+    method: string;
+    time_limit_ms: number;
+    mip_reserve_ms: number;
+    num_seeds: number;
+    seeds: number[];
+    rng_algorithm: string;
+    stop_on_bks: boolean;
+    cw_gammas: number[];
+    granular_k_max: number;
+    destroy_operators: string[];
+    repair_operators: string[];
+    vnd_neighborhoods: string[];
+    set_partitioning_pool_cap: number;
+    set_partitioning_backend: string;
+  };
+  aggregate: {
+    instances_evaluated: number;
+    total_runs: number;
+    feasible_runs: number;
+    mean_gap_to_bks_pct: number | null;
+    best_gap_to_bks_pct: number | null;
+    worst_gap_to_bks_pct: number | null;
+    mean_runtime_ms: number;
+  };
+  instances: MultiseedInstanceStat[];
+}
+

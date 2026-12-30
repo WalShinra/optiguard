@@ -202,20 +202,22 @@ export function AnytimeConvergenceChart({
 
   return (
     <section
-      aria-label="Anytime convergence profile across OR-Tools metaheuristics"
+      aria-label="Anytime convergence profile across OptiGuard ALNS-MIP and three OR-Tools metaheuristics"
       className="space-y-4 border-t border-ink/80 pt-6"
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-            OR-TOOLS ROUTING · {formatNumber(profile.time_limit_ms)} MS WALL-CLOCK BUDGET
+            HYBRID ALNS-MIP &amp; OR-TOOLS ROUTING · {formatNumber(profile.time_limit_ms)} MS WALL-CLOCK BUDGET
           </div>
           <h2 className="font-serif text-[26px] font-normal text-ink sm:text-3xl">
             Anytime Convergence Profile
           </h2>
           <p className="text-xs text-graphite">
             Real incumbent route distance versus elapsed search time (ms) across
-            three OR-Tools local search metaheuristics against published BKS.
+            all four plotted solvers: OptiGuard ALNS-MIP plus three OR-Tools
+            local search metaheuristics (Guided Local Search, Simulated
+            Annealing, and Tabu Search) against published BKS.
           </p>
         </div>
 
@@ -303,7 +305,7 @@ export function AnytimeConvergenceChart({
           ref={svgRef}
           viewBox={`0 0 ${SVG_W} ${SVG_H}`}
           role="img"
-          aria-label={`Anytime convergence chart for ${profile.instance_name} comparing Guided Local Search, Simulated Annealing, and Tabu Search against BKS ${profile.bks_cost ?? "N/A"}`}
+          aria-label={`Anytime convergence chart for ${profile.instance_name} comparing OptiGuard ALNS-MIP, Guided Local Search, Simulated Annealing, and Tabu Search against BKS ${profile.bks_cost ?? "N/A"}`}
           className="h-auto w-full cursor-crosshair select-none"
           onPointerMove={(e) => handlePointerMove(e.clientX)}
           onPointerLeave={() => setScrubMs(null)}
@@ -523,7 +525,8 @@ export function AnytimeConvergenceChart({
         <table className="w-full border-collapse text-left font-mono text-xs tabular-nums">
           <caption id="convergence-comparison-caption" className="sr-only">
             Comparison of final distance, BKS gap, improvement checkpoints,
-            vehicles used, and runtime across OR-Tools metaheuristics
+            vehicles used, and runtime across OptiGuard ALNS-MIP and three
+            OR-Tools metaheuristics
           </caption>
           <thead>
             <tr className="border-b border-ink/15 text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">

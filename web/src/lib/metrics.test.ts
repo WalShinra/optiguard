@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   loadBenchmarks,
   loadCvrpReport,
+  loadMultiseedStats,
   loadOpsdReport,
   loadProvenance,
 } from "./data.ts";
@@ -18,7 +19,10 @@ import {
   formatFleetUsageStatus,
   formatGapPct,
   formatNumber,
+  formatPValue,
+  formatPValueClause,
   formatStopCount,
+  resolveOpsdSolverLabel,
 } from "./metrics.ts";
 
 describe("OptiGuard web data loaders and metrics", () => {
@@ -298,5 +302,25 @@ describe("OptiGuard web data loaders and metrics", () => {
     assert.equal(a32Status.withinTarget, true);
     assert.equal(a32Status.excess, 0);
     assert.equal(a32Status.label, "Within target fleet");
+  });
+
+  it("loads 30-seed multiseed_stats.json and formats p-values and OPSD solver labels cleanly", () => {
+    const multiseed = loadMultiseedStats();
+    assert.ok(multiseed !== null);
+    assert.equal(multiseed.solver_parameters.num_seeds, 30);
+    assert.equal(multiseed.instances.length, 5);
+    assert.equal(multiseed.aggregate.total_runs, 150);
+    assert.equal(multiseed.aggregate.feasible_runs, 150);
+
+    assert.equal(formatPValue(0, null), "< 1e-6");
+    assert.equal(formatPValue(1e-9, "0.0"), "< 1e-6");
+    assert.equal(formatPValue(1e-6, "< 1e-6"), "< 1e-6");
+    assert.equal(formatPValue(0.016983, "0.0170"), "0.0170");
+    assert.equal(formatPValueClause(0, null), "p < 1e-6");
+    assert.equal(formatPValueClause(0.016983, "0.0170"), "p = 0.0170");
+
+    assert.equal(resolveOpsdSolverLabel("GLOP", "GLOP"), "GLOP LP");
+    assert.equal(resolveOpsdSolverLabel("CBC+GLOP", "CBC+GLOP"), "CBC+GLOP");
+    assert.equal(resolveOpsdSolverLabel("GLOP", "CBC+GLOP"), "GLOP LP / CBC+GLOP");
   });
 });

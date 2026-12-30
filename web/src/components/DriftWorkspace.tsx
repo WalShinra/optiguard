@@ -1,7 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { CvrpReportData, DriftReport, OpsdReportData } from "@/lib/types";
+import type {
+  CvrpReportData,
+  DriftReport,
+  OpsdInstanceKey,
+  OpsdReportData,
+} from "@/lib/types";
 import {
   buildAlignedHistogram,
   buildEmpiricalEcdfComparison,
@@ -10,7 +15,9 @@ import {
   formatEur,
   formatGapPct,
   formatNumber,
+  formatPValueClause,
   formatSigned,
+  resolveOpsdSolverLabel,
   type EcdfComparison,
   type HistogramBin,
 } from "@/lib/metrics";
@@ -161,8 +168,7 @@ function OverlaidDistributionChart({
                     strokeWidth={1.4}
                   >
                     <title>
-                      {baselineLabel}: {bin.baselinePct}% ({bin.baselineCount}{" "}
-                      pts)
+                      {`${baselineLabel}: ${bin.baselinePct}% (${bin.baselineCount} pts)`}
                     </title>
                   </rect>
                 )}
@@ -179,7 +185,7 @@ function OverlaidDistributionChart({
                     strokeWidth={1.6}
                   >
                     <title>
-                      {targetLabel}: {bin.targetPct}% ({bin.targetCount} pts)
+                      {`${targetLabel}: ${bin.targetPct}% (${bin.targetCount} pts)`}
                     </title>
                   </rect>
                 )}
@@ -609,6 +615,47 @@ export function DriftWorkspace({
   const dd = activeDrift.data_drift;
   const sd = activeDrift.solution_drift;
 
+  const exactSolverMethodLabel = useMemo(() => {
+    if (isOpsdDomain) {
+      const baseInst =
+        opsdReport.instances[activeDrift.baseline_name as OpsdInstanceKey];
+      const tgtInst =
+        opsdReport.instances[activeDrift.target_name as OpsdInstanceKey];
+      const baseBackend =
+        typeof baseInst?.solvers.ortools.metrics.solver_backend === "string"
+          ? baseInst.solvers.ortools.metrics.solver_backend
+          : null;
+      const tgtBackend =
+        typeof tgtInst?.solvers.ortools.metrics.solver_backend === "string"
+          ? tgtInst.solvers.ortools.metrics.solver_backend
+          : null;
+      return resolveOpsdSolverLabel(baseBackend, tgtBackend);
+    }
+    if (sd?.method === "alns_mip") return "OPTIGUARD_ALNS_MIP";
+    if (sd?.method === "ortools") return "OR-Tools Routing";
+    return sd?.method ?? "OR-Tools Routing";
+  }, [
+    isOpsdDomain,
+    opsdReport.instances,
+    activeDrift.baseline_name,
+    activeDrift.target_name,
+    sd?.method,
+  ]);
+
+  const ksIidClause = formatPValueClause(
+    dd.ks_p_value,
+    dd.ks_p_value_formatted
+  );
+  const hasBlockBootstrap =
+    dd.ks_block_bootstrap_p_value !== null &&
+    dd.ks_block_bootstrap_p_value !== undefined;
+  const ksBlockClause = hasBlockBootstrap
+    ? formatPValueClause(
+        dd.ks_block_bootstrap_p_value,
+        dd.ks_block_bootstrap_p_value_formatted
+      )
+    : null;
+
   const comparisonRows: ComparisonRow[] = useMemo(() => {
     const unit = isOpsdDomain ? "MW" : "units";
     const rows: ComparisonRow[] = [
@@ -642,19 +689,16 @@ export function DriftWorkspace({
         baseline: "1.00x mean",
         target: "1.00x mean",
         delta: `W1_norm = ${(dd.normalized_shape_w1 ?? 0).toFixed(4)}`,
-        tone:
-          (dd.normalized_shape_w1 ?? 0) < 0.1
-            ? "forest"
-            : "ochre",
+        tone: (dd.normalized_shape_w1 ?? 0) < 0.1 ? "forest" : "ochre",
       },
       {
         group: "Transport",
         metric: "Two-Sample Kolmogorov-Smirnov (D, p-value)",
         baseline: "ECDF F_base",
         target: "ECDF F_target",
-        delta: dd.ks_block_bootstrap_p_value_formatted
-          ? `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (24h block p ${dd.ks_block_bootstrap_p_value_formatted.startsWith("<") ? dd.ks_block_bootstrap_p_value_formatted : `= ${dd.ks_block_bootstrap_p_value_formatted}`}, IID p ${dd.ks_p_value_formatted?.startsWith("<") ? dd.ks_p_value_formatted : `= ${dd.ks_p_value_formatted ?? (dd.ks_p_value ?? 1).toExponential(2)}`})`
-          : `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (p ${dd.ks_p_value_formatted?.startsWith("<") ? dd.ks_p_value_formatted : `= ${dd.ks_p_value_formatted ?? (dd.ks_p_value ?? 1).toExponential(2)}`})`,
+        delta: ksBlockClause
+          ? `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (24h block ${ksBlockClause}, IID ${ksIidClause})`
+          : `D=${(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)} (${ksIidClause})`,
         tone:
           (dd.ks_block_bootstrap_p_value ?? dd.ks_p_value ?? 1) < 0.05
             ? "ochre"
@@ -729,8 +773,8 @@ export function DriftWorkspace({
         {
           group: "Solver",
           metric: isOpsdDomain
-            ? "Solver Objective Cost"
-            : `Total Route Distance (${sd.method})`,
+            ? `Solver Objective Cost (${exactSolverMethodLabel})`
+            : `Total Route Distance (${exactSolverMethodLabel})`,
           baseline: isOpsdDomain
             ? formatEur(sd.objective_baseline)
             : formatNumber(sd.objective_baseline),
@@ -773,7 +817,15 @@ export function DriftWorkspace({
     }
 
     return rows;
-  }, [isOpsdDomain, dd, sd, activeEcdf]);
+  }, [
+    isOpsdDomain,
+    dd,
+    sd,
+    activeEcdf,
+    exactSolverMethodLabel,
+    ksBlockClause,
+    ksIidClause,
+  ]);
 
   const toneClass: Record<NonNullable<ComparisonRow["tone"]>, string> = {
     ink: "text-ink",
@@ -785,8 +837,8 @@ export function DriftWorkspace({
 
   return (
     <div className="space-y-10">
-      <header className="space-y-6 border-b border-ink/20 pb-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="space-y-5 border-b border-ink/20 pb-8">
+        <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
               OPTIMAL TRANSPORT, TOPOLOGY &amp; SOLUTION DRIFT ·{" "}
@@ -798,7 +850,7 @@ export function DriftWorkspace({
           </div>
 
           <div
-            className="flex flex-wrap items-center gap-6"
+            className="flex items-center gap-6 overflow-x-auto border-t border-ink/15 pt-4 pb-1 lg:pb-0"
             role="group"
             aria-label="Drift domain comparison"
           >
@@ -806,7 +858,7 @@ export function DriftWorkspace({
               type="button"
               onClick={() => setDomain("opsd")}
               aria-pressed={domain === "opsd"}
-              className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+              className={`relative shrink-0 whitespace-nowrap pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
                 domain === "opsd"
                   ? "font-semibold text-ink"
                   : "font-normal text-graphite hover:text-ink"
@@ -825,7 +877,7 @@ export function DriftWorkspace({
                 type="button"
                 onClick={() => setDomain("opsd_cross_country")}
                 aria-pressed={domain === "opsd_cross_country"}
-                className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                className={`relative shrink-0 whitespace-nowrap pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
                   domain === "opsd_cross_country"
                     ? "font-semibold text-ink"
                     : "font-normal text-graphite hover:text-ink"
@@ -844,7 +896,7 @@ export function DriftWorkspace({
               type="button"
               onClick={() => setDomain("cvrp")}
               aria-pressed={domain === "cvrp"}
-              className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+              className={`relative shrink-0 whitespace-nowrap pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
                 domain === "cvrp"
                   ? "font-semibold text-ink"
                   : "font-normal text-graphite hover:text-ink"
@@ -863,7 +915,7 @@ export function DriftWorkspace({
                 type="button"
                 onClick={() => setDomain("cvrp_topology")}
                 aria-pressed={domain === "cvrp_topology"}
-                className={`relative pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
+                className={`relative shrink-0 whitespace-nowrap pb-1.5 font-mono text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt ${
                   domain === "cvrp_topology"
                     ? "font-semibold text-ink"
                     : "font-normal text-graphite hover:text-ink"
@@ -922,9 +974,9 @@ export function DriftWorkspace({
               {(dd.ks_statistic ?? activeEcdf.ksStatistic).toFixed(3)}
             </div>
             <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
-              {dd.ks_block_bootstrap_p_value_formatted
-                ? `24h block p ${dd.ks_block_bootstrap_p_value_formatted.startsWith("<") ? dd.ks_block_bootstrap_p_value_formatted : `= ${dd.ks_block_bootstrap_p_value_formatted}`}`
-                : `p ${dd.ks_p_value_formatted?.startsWith("<") ? dd.ks_p_value_formatted : `= ${dd.ks_p_value_formatted ?? (dd.ks_p_value ?? 1).toExponential(2)}`}`}
+              {ksBlockClause
+                ? `24h block ${ksBlockClause} (IID ${ksIidClause})`
+                : ksIidClause}
             </p>
           </div>
 
@@ -936,7 +988,7 @@ export function DriftWorkspace({
               {formatSigned(sd?.objective_delta_pct, 2, "%")}
             </div>
             <p className="mt-2 font-mono text-xs tabular-nums text-graphite">
-              Method: {sd?.method ?? "ortools"}
+              Method: {exactSolverMethodLabel}
             </p>
           </div>
         </div>
@@ -944,7 +996,59 @@ export function DriftWorkspace({
         <div className="border-t border-ink/15 pt-5">
           <PsiScaleRuler psi={dd.demand_psi} />
         </div>
+
+        {/* Block-Bootstrap / Autocorrelation Inference Note on OPSD Time Series */}
+        {isOpsdDomain && (
+          <div className="border-l-2 border-cobalt bg-[rgba(29,78,216,0.03)] px-4 py-3 text-xs leading-relaxed text-graphite">
+            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-cobalt">
+              Time-Series Autocorrelation &amp; Block-Bootstrap Note (
+              {dd.ks_block_size_hours ?? 24}h blocks, B ={" "}
+              {formatNumber(dd.ks_bootstrap_replicates ?? 1000)})
+            </div>
+            <p className="mt-1">
+              {dd.autocorrelation_caveat ??
+                "Hourly OPSD observations exhibit diurnal and serial autocorrelation; classic IID KS p-values are anti-conservative. Use the 24-hour non-overlapping block-bootstrap KS p-value for time-series inference."}
+            </p>
+          </div>
+        )}
       </header>
+
+      {/* Brief Drift Taxonomy Distinction */}
+      <section
+        aria-label="Distinction between distribution shift, concept drift, and operational degradation"
+        className="grid grid-cols-1 gap-6 border-b border-ink/15 pb-8 md:grid-cols-3 md:divide-x md:divide-ink/15"
+      >
+        <div className="space-y-1.5 md:pr-6">
+          <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
+            01 · Data Distribution Shift
+          </h2>
+          <p className="text-xs leading-relaxed text-graphite">
+            Input covariates move across time or regions, such as higher winter
+            electricity load or different grid scales. Expected seasonal shift
+            does not automatically imply solver or model degradation.
+          </p>
+        </div>
+        <div className="space-y-1.5 md:px-6">
+          <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
+            02 · Concept Drift
+          </h2>
+          <p className="text-xs leading-relaxed text-graphite">
+            The mapping between inputs and optimal decisions changes, such as
+            negative day-ahead prices altering storage arbitrage or routing
+            topology shifting from uniform Set A to clustered Set X.
+          </p>
+        </div>
+        <div className="space-y-1.5 md:pl-6">
+          <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
+            03 · Operational Degradation
+          </h2>
+          <p className="text-xs leading-relaxed text-graphite">
+            Measured solver quality, feasibility, or runtime deteriorates on the
+            target workload, such as widening optimality gaps to BKS, gate
+            blocks, or solve times exceeding operational budgets.
+          </p>
+        </div>
+      </section>
 
       <section aria-label="Triggered drift alerts" className="space-y-3">
         <h2 className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">

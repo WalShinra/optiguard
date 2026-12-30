@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
-import { loadProvenance } from "@/lib/data";
+import { loadMultiseedStats, loadProvenance } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Methodology | OptiGuard",
   description:
-    "Formal mathematical models for OPSD LP and 24h Rolling MPC dispatch, CVRP ALNS + Set-Partitioning MILP and Held-Karp bounds, Wasserstein/KS/PSI drift, gate rules, and SHA-256 dataset provenance.",
+    "Formal mathematical models for OPSD LP and 24h Rolling MPC dispatch, CVRP ALNS + Set-Partitioning MILP and Held-Karp bounds, Wasserstein/KS/PSI drift, experimental protocol, limitations, gate rules, and SHA-256 dataset provenance.",
 };
 
 const OPSD_RULES = [
@@ -132,6 +132,7 @@ const CVRP_RULES = [
 
 export default function MethodologyPage() {
   const provenance = loadProvenance();
+  const multiseedStats = loadMultiseedStats();
 
   return (
     <div className="space-y-14">
@@ -139,7 +140,7 @@ export default function MethodologyPage() {
       <header className="space-y-6 border-b border-ink/20 pb-8">
         <div className="space-y-2">
           <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-            TECHNICAL SPECIFICATION · FORMULATIONS, GATE RULES &amp; PROVENANCE
+            TECHNICAL SPECIFICATION · FORMULATIONS, PROTOCOL, LIMITATIONS &amp; PROVENANCE
           </div>
           <h1 className="font-serif text-4xl font-normal tracking-[-0.02em] text-ink sm:text-5xl">
             Methodology
@@ -149,14 +150,14 @@ export default function MethodologyPage() {
             Rolling MPC, and KKT strong duality) and CVRPLIB vehicle routing
             (ALNS + Set-Partitioning MILP and Held-Karp lower bounds),
             distribution drift metrics (Wasserstein-1, KS, PSI, and Clark-Evans
-            spatial clustering), pre-solve gate rules, and SHA-256 dataset
-            provenance.
+            spatial clustering), experimental protocol, limitations, and SHA-256
+            dataset provenance.
           </p>
         </div>
 
         <nav
           aria-label="Methodology sections"
-          className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-ink/15 pt-4 font-mono text-xs text-graphite"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink/15 pt-4 font-mono text-xs text-graphite"
         >
           <a href="#gate-architecture" className="hover:text-cobalt">
             01 · Gate Architecture
@@ -170,11 +171,17 @@ export default function MethodologyPage() {
           <a href="#drift-psi" className="hover:text-cobalt">
             04 · Wasserstein, KS &amp; PSI
           </a>
+          <a href="#experimental-protocol" className="hover:text-cobalt">
+            05 · Experimental Protocol
+          </a>
+          <a href="#limitations" className="hover:text-cobalt">
+            06 · Limitations &amp; Future Work
+          </a>
           <a href="#citations" className="hover:text-cobalt">
-            05 · Official Citations
+            07 · Official Citations
           </a>
           <a href="#provenance" className="hover:text-cobalt">
-            06 · SHA-256 Provenance
+            08 · SHA-256 Provenance
           </a>
         </nav>
       </header>
@@ -888,11 +895,190 @@ export default function MethodologyPage() {
         </div>
       </section>
 
-      {/* 05: Official Dataset Citations */}
-      <section id="citations" className="space-y-6 scroll-mt-24">
+      {/* 05: Experimental Protocol Summary */}
+      <section id="experimental-protocol" className="space-y-6 scroll-mt-24">
         <div className="border-b border-ink/80 pb-3">
           <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
             SECTION 05
+          </div>
+          <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
+            Experimental Protocol
+          </h2>
+        </div>
+
+        <p className="max-w-[74ch] text-sm leading-relaxed text-graphite">
+          All reported metrics are produced from public releases with deterministic
+          seeding, documented time budgets, and cryptographic file provenance.
+          Static JSON artifacts in{" "}
+          <code className="font-mono text-xs text-ink">web/public/data/</code>{" "}
+          are exported directly by the Python benchmark suite.
+        </p>
+
+        <div className="grid gap-8 border-y border-ink/15 py-6 md:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-ink/15">
+          <div className="space-y-2 lg:pr-5">
+            <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
+              OPSD Dispatch Protocol
+            </h3>
+            <p className="text-xs leading-relaxed text-graphite">
+              168-hour windows with fixed thermal cap, round-trip battery
+              efficiency 0.90 (split as √0.90 on charge and discharge), and
+              terminal state-of-charge restoration s<sub>T</sub> ≥ s<sub>0</sub>.
+              Non-negative weeks solve directly in GLOP; negative-price weeks
+              activate CBC binary mutual exclusion followed by fixed-mode GLOP
+              LP dual extraction. Overall status is OPTIMAL only when both CBC
+              (if active) and GLOP prove OPTIMAL.
+            </p>
+          </div>
+
+          <div className="space-y-2 lg:px-5">
+            <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
+              CVRP Single-Seed CI Snapshot
+            </h3>
+            <p className="text-xs leading-relaxed text-graphite">
+              Benchmarks 1 deterministic seed for OPTIGUARD_ALNS_MIP alongside
+              three OR-Tools Routing metaheuristics (Guided Local Search,
+              Simulated Annealing, Tabu Search) at 3,000 ms each. Valid lower
+              bounds combine Held-Karp k-forest ascent and the EUC_2D-adjusted
+              radial flow bound via max(lb_held_karp, lb_radial).
+            </p>
+          </div>
+
+          <div className="space-y-2 lg:px-5">
+            <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
+              CVRP 30-Seed Offline Evaluation
+            </h3>
+            <p className="text-xs leading-relaxed text-graphite">
+              Evaluates {multiseedStats?.solver_parameters.num_seeds ?? 30}{" "}
+              deterministic{" "}
+              {multiseedStats?.solver_parameters.rng_algorithm ?? "SplitMix64"}{" "}
+              seeds (1 to {multiseedStats?.solver_parameters.num_seeds ?? 30})
+              sequentially in a single process under a{" "}
+              {(
+                multiseedStats?.solver_parameters.time_limit_ms ?? 3000
+              ).toLocaleString("en-US")}{" "}
+              ms budget ({multiseedStats?.solver_parameters.mip_reserve_ms ?? 400}{" "}
+              ms CBC reserve) with{" "}
+              <code className="font-mono text-[11px] text-ink">
+                stop_on_bks=False
+              </code>{" "}
+              and sample standard deviation (ddof=1).
+            </p>
+          </div>
+
+          <div className="space-y-2 lg:pl-5">
+            <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
+              Drift Inference &amp; Hardware
+            </h3>
+            <p className="text-xs leading-relaxed text-graphite">
+              Two-sample KS p-values are floored at 1e-6 and formatted as{" "}
+              <code className="font-mono text-[11px] text-ink">&lt; 1e-6</code>{" "}
+              (never 0.0). OPSD comparisons run a 24-hour non-overlapping block
+              bootstrap (B = 1,000, seed 42). Measured on{" "}
+              {multiseedStats?.hardware.cpu_model ?? "Intel Xeon @ 2.00GHz"} (
+              {multiseedStats?.hardware.logical_cores ?? 4} cores,{" "}
+              {multiseedStats?.hardware.memory_gb ?? 15.64} GB RAM, Linux
+              x86_64).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 06: Limitations & Future Work */}
+      <section id="limitations" className="space-y-6 scroll-mt-24">
+        <div className="border-b border-ink/80 pb-3">
+          <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
+            SECTION 06
+          </div>
+          <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
+            Limitations &amp; Future Work
+          </h2>
+        </div>
+
+        <p className="max-w-[74ch] text-sm leading-relaxed text-graphite">
+          OptiGuard prioritizes transparent, reproducible verification over
+          domain-specific complexity. The current v1.0.0 models carry explicit
+          scope boundaries that guide planned extensions.
+        </p>
+
+        <div className="grid gap-8 lg:grid-cols-3 lg:divide-x lg:divide-ink/15">
+          <article className="space-y-3 lg:pr-6">
+            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ochre">
+              01 · POWER SYSTEMS DISPATCH SCOPE
+            </div>
+            <h3 className="font-serif text-2xl font-normal text-ink">
+              Simplified Economic Dispatch vs Full AC-OPF
+            </h3>
+            <p className="text-xs leading-relaxed text-graphite">
+              The OPSD formulation models a single-node copperplate bidding zone
+              with price-taker storage arbitrage against historical day-ahead
+              prices. It omits AC-OPF and DC power flow line limits, bus voltage
+              angles, generator ramp-rate limits, minimum up/down times,
+              startup/shutdown costs, and spinning reserve constraints.
+            </p>
+            <p className="border-l-2 border-ink/25 pl-3 text-xs leading-relaxed text-graphite">
+              <strong className="font-medium text-ink">Future work:</strong>{" "}
+              Extend the dispatch module to multi-bus DC-OPF with unit
+              commitment ramping, startup cost binaries, and stochastic
+              renewable forecast scenarios.
+            </p>
+          </article>
+
+          <article className="space-y-3 lg:px-6">
+            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ochre">
+              02 · VEHICLE ROUTING SCOPE
+            </div>
+            <h3 className="font-serif text-2xl font-normal text-ink">
+              Static Single-Depot CVRP Assumptions
+            </h3>
+            <p className="text-xs leading-relaxed text-graphite">
+              Routing benchmarks assume a single depot, homogeneous vehicle
+              capacities, static deterministic demands, single visits per
+              customer, and TSPLIB{" "}
+              <code className="font-mono text-[11px] text-ink">EUC_2D</code>{" "}
+              rounded Euclidean distances. Time windows (VRPTW), split
+              deliveries, asymmetric road graphs, and driver hours are not
+              modeled. Pure-Python ALNS iteration throughput also depends on
+              single-thread CPU speed.
+            </p>
+            <p className="border-l-2 border-ink/25 pl-3 text-xs leading-relaxed text-graphite">
+              <strong className="font-medium text-ink">Future work:</strong> Add
+              time-window feasibility checks, heterogeneous fleet dimensions,
+              road-network travel-time matrices, and compiled C++ or Rust local
+              search kernels.
+            </p>
+          </article>
+
+          <article className="space-y-3 lg:pl-6">
+            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ochre">
+              03 · FORMAL BOUNDS &amp; STATISTICAL LIMITS
+            </div>
+            <h3 className="font-serif text-2xl font-normal text-ink">
+              Lower-Bound &amp; Inference Assumptions
+            </h3>
+            <p className="text-xs leading-relaxed text-graphite">
+              The CVRP lower bound max(lb_held_karp, lb_radial) is valid on all
+              EUC_2D instances (never exceeding BKS) but leaves a 20% to 32%
+              relaxation gap because rounded capacity-cut inequalities are not
+              separated. In CBC+GLOP dispatch, the GLOP KKT gap certifies only
+              the continuous fixed-mode LP subproblem; if CBC stops at FEASIBLE,
+              global MILP optimality is uncertified. Finally, 168-hour OPSD
+              windows contain 7 non-overlapping 24-hour blocks, limiting
+              block-bootstrap resolution relative to multi-month archives.
+            </p>
+            <p className="border-l-2 border-ink/25 pl-3 text-xs leading-relaxed text-graphite">
+              <strong className="font-medium text-ink">Future work:</strong> Add
+              rounded capacity-cut separation for tighter CVRP dual bounds and
+              multi-month rolling OPSD drift evaluation.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      {/* 07: Official Dataset Citations */}
+      <section id="citations" className="space-y-6 scroll-mt-24">
+        <div className="border-b border-ink/80 pb-3">
+          <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
+            SECTION 07
           </div>
           <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
             Official Dataset Citations
@@ -975,12 +1161,12 @@ export default function MethodologyPage() {
         </div>
       </section>
 
-      {/* 06: Cryptographic Dataset Provenance (SHA-256) */}
+      {/* 08: Cryptographic Dataset Provenance (SHA-256) */}
       {provenance && (
         <section id="provenance" className="space-y-6 scroll-mt-24">
           <div className="border-b border-ink/80 pb-3">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-              SECTION 06
+              SECTION 08
             </div>
             <h2 className="mt-1 font-serif text-3xl font-normal text-ink">
               Cryptographic Dataset Provenance (SHA-256)

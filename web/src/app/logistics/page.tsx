@@ -1,7 +1,8 @@
-import { loadCvrpReport } from "@/lib/data";
+import { loadCvrpReport, loadMultiseedStats } from "@/lib/data";
 import { LogisticsWorkspace } from "@/components/LogisticsWorkspace";
 
 export default function LogisticsPage() {
   const report = loadCvrpReport();
-  return <LogisticsWorkspace report={report} />;
+  const multiseedStats = loadMultiseedStats();
+  return <LogisticsWorkspace report={report} multiseedStats={multiseedStats} />;
 }

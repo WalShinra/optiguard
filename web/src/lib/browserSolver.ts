@@ -1,7 +1,6 @@
 import type {
   CvrpGateInstance,
   CvrpGateNode,
-  GateInstance,
   OpsdGateInstance,
 } from "./dataGate";
 import type {
@@ -42,6 +41,7 @@ export type BrowserSolveOutput = BrowserCvrpSolution | BrowserOpsdSolution;
 export interface BrowserCvrpCheckpoint {
   elapsedMs: number;
   cost: number;
+  iterations?: number;
   routes: CvrpRouteDetail[];
   trajectory: ConvergencePoint[];
 }
@@ -629,19 +629,29 @@ export function solveCvrpBrowser(
   const trajectory: ConvergencePoint[] = [];
   let bestRoutes: number[][] = [];
   let bestCost = Infinity;
+  let fallbackRoutes: number[][] = [];
+  let fallbackCost = Infinity;
+  let iterations = 0;
+  let lastEmitMs = -1000;
 
   const recordCandidate = (cand: number[][]): number => {
     const cost = cand.reduce((acc, r) => acc + routeDist(r, depotIdx, dist), 0);
+    if (cand.length > 0 && cost < fallbackCost) {
+      fallbackCost = cost;
+      fallbackRoutes = cand.map((r) => r.slice());
+    }
     const within = !fixedFleet || cand.length <= targetK;
     if (within && cost < bestCost) {
       bestCost = cost;
       bestRoutes = cand.map((r) => r.slice());
       const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
       trajectory.push({ elapsed_ms: elapsedMs, cost });
+      lastEmitMs = elapsedMs;
       if (onCheckpoint) {
         onCheckpoint({
           elapsedMs,
           cost,
+          iterations,
           routes: buildRouteDetails(bestRoutes, nodes, depotIdx, demands, dist),
           trajectory: trajectory.slice(),
         });
@@ -664,9 +674,25 @@ export function solveCvrpBrowser(
     if (performance.now() - t0 >= budgetMs) break;
   }
 
+  if (bestRoutes.length === 0 && fallbackRoutes.length > 0) {
+    bestRoutes = fallbackRoutes.map((r) => r.slice());
+    bestCost = fallbackCost;
+    const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
+    trajectory.push({ elapsed_ms: elapsedMs, cost: bestCost });
+    lastEmitMs = elapsedMs;
+    if (onCheckpoint) {
+      onCheckpoint({
+        elapsedMs,
+        cost: bestCost,
+        iterations,
+        routes: buildRouteDetails(bestRoutes, nodes, depotIdx, demands, dist),
+        trajectory: trajectory.slice(),
+      });
+    }
+  }
+
   let currRoutes = bestRoutes.map((r) => r.slice());
   let currCost = bestCost;
-  let iterations = 0;
   const nc = Math.max(1, n - 1);
   const minRem = Math.max(3, Math.round(0.1 * nc));
   const maxRem = Math.max(minRem + 2, Math.min(28, Math.round(0.28 * nc)));
@@ -832,12 +858,23 @@ export function solveCvrpBrowser(
     if (fixedFleet && polished.length > targetK) continue;
 
     const candCost = recordCandidate(polished);
-    const progress = Math.min(1, (performance.now() - t0) / Math.max(50, budgetMs));
+    const nowElapsed = Math.round((performance.now() - t0) * 100) / 100;
+    const progress = Math.min(1, nowElapsed / Math.max(50, budgetMs));
     const tol = bestCost * 0.016 * (1 - 0.85 * progress);
     if (candCost <= bestCost + tol) {
       currRoutes = polished;
       currCost = candCost;
       void currCost;
+    }
+    if (onCheckpoint && nowElapsed - lastEmitMs >= 150 && bestRoutes.length > 0) {
+      lastEmitMs = nowElapsed;
+      onCheckpoint({
+        elapsedMs: nowElapsed,
+        cost: bestCost,
+        iterations,
+        routes: buildRouteDetails(bestRoutes, nodes, depotIdx, demands, dist),
+        trajectory: trajectory.slice(),
+      });
     }
   }
 
@@ -1018,109 +1055,3 @@ export function solveOpsdBrowser(instance: OpsdGateInstance): BrowserOpsdSolutio
   };
 }
 
-/** Yield helper following Modern Web Guidance break-up-long-tasks with Safari setTimeout fallback. */
-async function yieldToMainThread(): Promise<void> {
-  const g = globalThis as unknown as {
-    scheduler?: { yield?: () => Promise<void> };
-  };
-  if (g.scheduler && typeof g.scheduler.yield === "function") {
-    await g.scheduler.yield();
-  } else {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  }
-}
-
-/** Run the browser combinatorial solver inside a dedicated Web Worker (with chunked fallback). */
-export function runBrowserSolverAsync(
-  instance: GateInstance,
-  budgetMs: number,
-  onCheckpoint?: (cp: BrowserCvrpCheckpoint) => void
-): { promise: Promise<BrowserSolveOutput>; cancel: () => void } {
-  let cancelled = false;
-  let activeWorker: Worker | null = null;
-
-  if (typeof window !== "undefined" && typeof Worker !== "undefined") {
-    try {
-      const workerSource = `
-        const createRng = ${createRng.toString()};
-        const euc2d = ${euc2d.toString()};
-        const routeDist = ${routeDist.toString()};
-        const twoOptIntra = ${twoOptIntra.toString()};
-        const computeHeldKarpLbBrowser = ${computeHeldKarpLbBrowser.toString()};
-        const clarkeWright = ${clarkeWright.toString()};
-        const packIntoFleet = ${packIntoFleet.toString()};
-        const granularVnd = ${granularVnd.toString()};
-        const buildRouteDetails = ${buildRouteDetails.toString()};
-        const solveCvrpBrowser = ${solveCvrpBrowser.toString()};
-        const solveOpsdBrowser = ${solveOpsdBrowser.toString()};
-        self.onmessage = (e) => {
-          const { instance, budgetMs } = e.data;
-          if (instance.domain === "opsd") {
-            const res = solveOpsdBrowser(instance);
-            self.postMessage({ type: "done", result: res });
-          } else {
-            const res = solveCvrpBrowser(instance, budgetMs, (cp) => {
-              self.postMessage({ type: "checkpoint", checkpoint: cp });
-            });
-            self.postMessage({ type: "done", result: res });
-          }
-        };
-      `;
-      const blob = new Blob([workerSource], { type: "application/javascript" });
-      const url = URL.createObjectURL(blob);
-      const worker = new Worker(url);
-      activeWorker = worker;
-
-      const promise = new Promise<BrowserSolveOutput>((resolve, reject) => {
-        worker.onmessage = (ev: MessageEvent) => {
-          if (cancelled) return;
-          const msg = ev.data;
-          if (msg.type === "checkpoint" && onCheckpoint) {
-            onCheckpoint(msg.checkpoint);
-          } else if (msg.type === "done") {
-            URL.revokeObjectURL(url);
-            worker.terminate();
-            activeWorker = null;
-            resolve(msg.result);
-          }
-        };
-        worker.onerror = (err) => {
-          URL.revokeObjectURL(url);
-          worker.terminate();
-          activeWorker = null;
-          reject(err);
-        };
-        worker.postMessage({ instance, budgetMs });
-      });
-
-      return {
-        promise,
-        cancel: () => {
-          cancelled = true;
-          URL.revokeObjectURL(url);
-          if (activeWorker) {
-            activeWorker.terminate();
-            activeWorker = null;
-          }
-        },
-      };
-    } catch {
-      // Fallback to yielded main-thread execution below if CSP blocks blob workers
-    }
-  }
-
-  const promise = (async (): Promise<BrowserSolveOutput> => {
-    await yieldToMainThread();
-    if (instance.domain === "opsd") {
-      return solveOpsdBrowser(instance);
-    }
-    return solveCvrpBrowser(instance, Math.min(budgetMs, 450), onCheckpoint);
-  })();
-
-  return {
-    promise,
-    cancel: () => {
-      cancelled = true;
-    },
-  };
-}

@@ -129,12 +129,17 @@ export default function OverviewPage() {
             <br />
             <em className="italic">before</em> the solver runs.
           </h1>
-          <p className="max-w-[58ch] text-[15px] leading-relaxed text-graphite">
-            Deterministic pre-solve gate rules, hybrid ALNS-MIP and OR-Tools
-            routing solvers, 24h rolling day-ahead LP dispatch with KKT duality
-            certificates, and Wasserstein optimal-transport drift monitoring on
-            real OPSD and CVRPLIB datasets.
-          </p>
+          <div className="max-w-[60ch] space-y-2 text-[15px] leading-relaxed text-graphite">
+            <p>
+              <strong className="font-medium text-ink">The problem:</strong>{" "}
+              Optimization systems are only as reliable as their input data.
+            </p>
+            <p>
+              <strong className="font-medium text-ink">The solution:</strong>{" "}
+              OptiGuard validates, benchmarks, and monitors optimization
+              pipelines before and after solver execution.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-col gap-3 lg:col-span-5 lg:items-end">

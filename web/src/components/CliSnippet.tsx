@@ -56,8 +56,8 @@ export function CliSnippet() {
       aria-label="CLI reproduction commands"
       className="border-t border-ink pt-10"
     >
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="lg:col-span-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-2">
           <h2 className="font-serif text-2xl font-normal text-ink">
             CLI Reproduction
           </h2>
@@ -73,13 +73,13 @@ export function CliSnippet() {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3 lg:col-span-9">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3 lg:col-span-10">
           {CLI_COMMANDS.map((item) => {
             const isCopied = copiedId === item.id;
             return (
               <div
                 key={item.id}
-                className="flex min-w-0 flex-col justify-between gap-3 border-t border-ink/15 pt-4 md:border-l md:border-t-0 md:border-ink/20 md:pl-6 md:pt-0"
+                className="flex min-w-0 flex-col justify-between gap-3 border-t border-ink/15 pt-4 md:border-l md:border-t-0 md:border-ink/20 md:pl-5 md:pt-0"
               >
                 <div className="min-w-0 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -98,7 +98,7 @@ export function CliSnippet() {
                   <div
                     tabIndex={0}
                     aria-label={`${item.id} CLI command`}
-                    className="overflow-x-auto pb-1 font-mono text-xs leading-relaxed text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+                    className="overflow-x-auto pb-1 font-mono text-[11px] leading-relaxed text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
                   >
                     <code className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                       <span className="select-none text-graphite">$</span>

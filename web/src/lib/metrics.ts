@@ -403,4 +403,66 @@ export function buildEmpiricalEcdfComparison(
   };
 }
 
+/** Format KS or bootstrap p-values safely, displaying tiny values as "< 1e-6" and never "0.0". */
+export function formatPValue(
+  pValue: number | null | undefined,
+  formatted?: string | null
+): string {
+  if (formatted) {
+    const trimmed = formatted.trim();
+    if (trimmed.startsWith("<")) {
+      return trimmed;
+    }
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed)) {
+      if (parsed <= 1e-6) return "< 1e-6";
+      return trimmed;
+    }
+    if (trimmed.length > 0 && trimmed !== "0.0" && trimmed !== "0") {
+      return trimmed;
+    }
+  }
+  if (pValue === null || pValue === undefined || !Number.isFinite(pValue)) {
+    return "N/A";
+  }
+  if (pValue <= 1e-6) {
+    return "< 1e-6";
+  }
+  if (pValue < 1e-3) {
+    return pValue.toExponential(2);
+  }
+  return pValue.toFixed(4);
+}
+
+/** Format p-value clause with correct relation operator ("p < 1e-6" vs "p = 0.0170"). */
+export function formatPValueClause(
+  pValue: number | null | undefined,
+  formatted?: string | null
+): string {
+  const val = formatPValue(pValue, formatted);
+  if (val === "N/A") return "p N/A";
+  return val.startsWith("<") ? `p ${val}` : `p = ${val}`;
+}
+
+/** Resolve exact OPSD solver backend label ("GLOP LP" / "CBC+GLOP") instead of generic "ortools". */
+export function resolveOpsdSolverLabel(
+  baselineBackend?: string | null,
+  targetBackend?: string | null
+): string {
+  const normalize = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    const upper = raw.toUpperCase();
+    if (upper === "GLOP") return "GLOP LP";
+    if (upper === "CBC+GLOP") return "CBC+GLOP";
+    return raw;
+  };
+  const b = normalize(baselineBackend);
+  const t = normalize(targetBackend);
+  if (b && t) {
+    return b === t ? b : `${b} / ${t}`;
+  }
+  return b ?? t ?? "GLOP LP";
+}
+
+
 

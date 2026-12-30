@@ -4,6 +4,7 @@ import type {
   BenchmarksData,
   CvrpReportData,
   EnergyRawDataset,
+  MultiseedStatsData,
   OpsdReportData,
   ProvenanceData,
 } from "./types";
@@ -43,6 +44,14 @@ export function loadProvenance(): ProvenanceData | null {
     return null;
   }
   return JSON.parse(fs.readFileSync(fullPath, "utf-8")) as ProvenanceData;
+}
+
+export function loadMultiseedStats(): MultiseedStatsData | null {
+  const fullPath = path.join(DATA_DIR, "multiseed_stats.json");
+  if (!fs.existsSync(fullPath)) {
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(fullPath, "utf-8")) as MultiseedStatsData;
 }
 
 export function loadOpsdReport(): OpsdReportData {

@@ -5,6 +5,7 @@ import type {
   CvrpInstanceKey,
   CvrpReportData,
   CvrpRouteDetail,
+  MultiseedStatsData,
 } from "@/lib/types";
 import {
   buildBksRoutes,
@@ -46,6 +47,7 @@ const ROUTE_COLORS = [
 
 interface LogisticsWorkspaceProps {
   report: CvrpReportData;
+  multiseedStats?: MultiseedStatsData | null;
 }
 
 interface LabelPlacement {
@@ -310,7 +312,10 @@ function computeDepotLabelPlacement(
   return { x: best.x, y: best.y, textAnchor: best.textAnchor };
 }
 
-export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
+export function LogisticsWorkspace({
+  report,
+  multiseedStats,
+}: LogisticsWorkspaceProps) {
   const [instanceKey, setInstanceKey] = useState<CvrpInstanceKey>("A-n60-k9");
   const [solverKey, setSolverKey] = useState<CvrpSolverKey>("alns_mip");
   const [overlayKey, setOverlayKey] = useState<OverlayKey>("ortools");
@@ -925,8 +930,7 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
                         strokeWidth={showNodeLabel ? 2.2 : 1.75}
                       />
                       <title>
-                        Node #{node.node_id} | Demand: {node.demand} | Coords: (
-                        {node.x}, {node.y})
+                        {`Node #${node.node_id} | Demand: ${node.demand} | Coords: (${node.x}, ${node.y})`}
                       </title>
                     </g>
                   );
@@ -1293,6 +1297,205 @@ export function LogisticsWorkspace({ report }: LogisticsWorkspaceProps) {
       {/* Tufte-style Anytime Convergence Profile */}
       {instance.convergence_profile && (
         <AnytimeConvergenceChart profile={instance.convergence_profile} />
+      )}
+
+      {/* 30-Seed Experimental Summary Table (multiseed_stats.json) */}
+      {multiseedStats && (
+        <section
+          aria-label="30-seed offline CVRP experimental summary"
+          className="space-y-5 border-t border-ink/80 pt-6"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
+                OFFLINE MULTI-SEED EVALUATION · {multiseedStats.solver_parameters.num_seeds} SEEDS ({multiseedStats.solver_parameters.rng_algorithm})
+              </div>
+              <h2 className="font-serif text-[26px] font-normal text-ink sm:text-3xl">
+                30-Seed Experimental Summary
+              </h2>
+              <p className="max-w-[76ch] text-xs leading-relaxed text-graphite">
+                {multiseedStats.protocol.description}
+              </p>
+            </div>
+            <div className="font-mono text-xs tabular-nums text-graphite">
+              <span>
+                Aggregate ({multiseedStats.aggregate.feasible_runs}/
+                {multiseedStats.aggregate.total_runs} feasible):{" "}
+              </span>
+              <strong className="font-semibold text-forest">
+                {formatGapPct(multiseedStats.aggregate.mean_gap_to_bks_pct)} mean gap
+              </strong>
+              <span>
+                {" "}
+                · {formatNumber(multiseedStats.aggregate.mean_runtime_ms, 1)} ms avg
+              </span>
+            </div>
+          </div>
+
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="multiseed-summary-caption"
+            className="atlas-table-region"
+          >
+            <table className="w-full border-collapse text-left font-mono text-xs tabular-nums">
+              <caption id="multiseed-summary-caption" className="sr-only">
+                30-seed OPTIGUARD_ALNS_MIP experimental statistics across 5
+                CVRPLIB instances showing mean cost, sample standard deviation,
+                best cost, worst cost, mean gap to BKS, and mean runtime
+              </caption>
+              <thead>
+                <tr className="border-b border-ink/15 text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
+                  <th scope="col" className="py-2.5 pr-4 font-medium">
+                    Instance
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    BKS / LB
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Mean Cost
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Std (ddof=1)
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Best (Gap)
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Worst (Gap)
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Mean Gap
+                  </th>
+                  <th scope="col" className="py-2.5 pl-3 text-right font-medium">
+                    Mean Runtime
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink/15">
+                {multiseedStats.instances.map((row) => {
+                  const isCurrent = row.instance === instanceKey;
+                  return (
+                    <tr
+                      key={row.instance}
+                      className={
+                        isCurrent
+                          ? "bg-ink/[0.035]"
+                          : "transition-colors hover:bg-ink/[0.02]"
+                      }
+                    >
+                      <th
+                        scope="row"
+                        className="whitespace-nowrap py-2.5 pr-4 font-semibold text-ink"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleInstanceChange(row.instance as CvrpInstanceKey)
+                          }
+                          className="text-left hover:text-cobalt hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+                        >
+                          {row.instance}
+                        </button>
+                        <span className="ml-2 text-[10px] font-normal text-graphite">
+                          {row.fixed_fleet ? "fixed k" : "free k"}
+                        </span>
+                      </th>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-graphite">
+                        <span className="text-ink">
+                          {formatNumber(row.bks_cost)}
+                        </span>{" "}
+                        / {formatNumber(row.lower_bound)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-ink">
+                        {formatNumber(row.mean_cost, 2)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-graphite">
+                        {formatNumber(row.std_cost, 2)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-forest">
+                        {formatNumber(row.best_cost)}{" "}
+                        <span className="text-[10px]">
+                          ({formatGapPct(row.best_gap_to_bks_pct)})
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-graphite">
+                        {formatNumber(row.worst_cost)}{" "}
+                        <span className="text-[10px]">
+                          ({formatGapPct(row.worst_gap_to_bks_pct)})
+                        </span>
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold ${
+                          (row.mean_gap_to_bks_pct ?? 99) <= 0.5
+                            ? "text-forest"
+                            : "text-cobalt"
+                        }`}
+                      >
+                        {formatGapPct(row.mean_gap_to_bks_pct)}
+                      </td>
+                      <td className="whitespace-nowrap py-2.5 pl-3 text-right text-graphite">
+                        {formatNumber(row.mean_runtime_ms, 1)} ms{" "}
+                        <span className="text-[10px]">
+                          (±{formatNumber(row.std_runtime_ms, 1)})
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Hardware & Solver Experimental Conditions */}
+          <div className="grid grid-cols-1 gap-4 border-t border-ink/15 pt-4 font-mono text-[11px] tabular-nums text-graphite md:grid-cols-3 md:divide-x md:divide-ink/15">
+            <div className="space-y-1 md:pr-4">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">
+                Hardware Conditions
+              </div>
+              <div>{multiseedStats.hardware.cpu_model}</div>
+              <div>
+                {multiseedStats.hardware.logical_cores} logical cores ·{" "}
+                {multiseedStats.hardware.memory_gb} GB RAM ·{" "}
+                {multiseedStats.hardware.system} {multiseedStats.hardware.machine}
+              </div>
+            </div>
+
+            <div className="space-y-1 md:px-4">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">
+                Solver Conditions
+              </div>
+              <div>
+                {multiseedStats.solver_parameters.method} ·{" "}
+                {formatNumber(multiseedStats.solver_parameters.time_limit_ms)} ms
+                budget ({multiseedStats.solver_parameters.mip_reserve_ms} ms{" "}
+                {multiseedStats.solver_parameters.set_partitioning_backend} MIP
+                reserve)
+              </div>
+              <div>
+                stop_on_bks={String(multiseedStats.solver_parameters.stop_on_bks)}{" "}
+                · pool cap{" "}
+                {multiseedStats.solver_parameters.set_partitioning_pool_cap} ·
+                sequential single-process
+              </div>
+            </div>
+
+            <div className="space-y-1 md:pl-4">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">
+                Runtime Environment
+              </div>
+              <div>
+                OptiGuard v{multiseedStats.environment.optiguard_version} ·
+                Python {multiseedStats.environment.python_version} · OR-Tools{" "}
+                {multiseedStats.environment.ortools_version}
+              </div>
+              <div>
+                Seeds 1 to {multiseedStats.solver_parameters.num_seeds} ·{" "}
+                {multiseedStats.protocol.std_definition}
+              </div>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Print-Only Pre-Solve Audit Summary */}
