@@ -1,5 +1,12 @@
 # OptiGuard
 
+[![CI](https://img.shields.io/github/actions/workflow/status/WalShinra/optiguard/ci.yml?branch=main&label=CI)](https://github.com/WalShinra/optiguard/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-v1.0.0-blue)](https://github.com/WalShinra/optiguard)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**Live Demo:** [https://optiguard-eo9.pages.dev/](https://optiguard-eo9.pages.dev/)
+
 OptiGuard is an open-source optimization verification pipeline (v1.0.0) covering pre-solve data validation, comparative energy dispatch and vehicle routing solvers, formal optimality/lower-bound checks, and empirical drift monitoring.
 
 All datasets in this repository come from official public releases (OPSD Time Series 2020-10-06 and CVRPLIB Augerat Set A and Uchoa Set X). No synthetic datasets or artificial fault generators are committed.
@@ -44,8 +51,8 @@ OptiGuard is structured in two layers with verified cross-runtime gate parity:
 
 - **Data Provenance**: Every input file SHA-256 digest and library version is recorded in `web/public/data/provenance.json`.
 - **OPSD Dispatch Formulation**: Each week spans 168 hourly intervals with fixed installed thermal capacity, battery power and energy limits, round-trip efficiency 0.90 (split as `sqrt(0.90)` on charge and discharge), and terminal state-of-charge restoration `soc[T] >= soc[0]`. When all hourly prices are non-negative, GLOP solves the convex LP directly and `lp_kkt_gap_eur` certifies global LP optimality. When negative prices occur, CBC solves the MILP with binary charge/discharge mutual-exclusion variables, and GLOP solves the continuous LP subproblem with those binary modes fixed to extract dual prices and `lp_kkt_gap_eur`. Overall status is marked `OPTIMAL` only when both `cbc_status` (when active) and `glop_status` equal `OPTIMAL`.
-- **CVRP Single-Seed CI Benchmark (`web/public/data/benchmarks.json`)**: Runs 1 deterministic seed for `OPTIGUARD_ALNS_MIP` (wall-clock cap 1,400 ms in CI) alongside three OR-Tools Routing metaheuristics (`GUIDED_LOCAL_SEARCH`, `SIMULATED_ANNEALING`, `TABU_SEARCH`) at 3,000 ms each. Lower bounds combine Held-Karp k-forest Lagrangian ascent and the EUC_2D-adjusted Haimovich-Rinnooy Kan radial bound via `max(lb_held_karp, lb_radial)`.
-- **CVRP 30-Seed Offline Benchmark (`web/public/data/multiseed_stats.json`)**: Runs 30 deterministic SplitMix64 seeds (`1..30`) sequentially in a single process for `OPTIGUARD_ALNS_MIP` across all 5 instances under the same 3,000 ms wall-clock budget used for OR-Tools, with `stop_on_bks=False` so search stops only on the time limit or proven lower bound. Sample standard deviation uses `ddof=1`.
+- **CVRP Single-Seed CI Benchmark (`web/public/data/benchmarks.json`)**: Runs 1 deterministic seed for `OPTIGUARD_ALNS_MIP` under a 1,400 ms cap alongside three Google OR-Tools Routing metaheuristics (`GUIDED_LOCAL_SEARCH`, `SIMULATED_ANNEALING`, `TABU_SEARCH`) under a 3,000 ms cap each, yielding 0.93% vs 4.62% mean gap to BKS across the 5 instances. Lower bounds combine Held-Karp k-forest Lagrangian ascent and the EUC_2D-adjusted Haimovich-Rinnooy Kan radial bound via `max(lb_held_karp, lb_radial)`.
+- **CVRP 30-Seed Offline Stability Experiment (`web/public/data/multiseed_stats.json`)**: Separate stability experiment for `OPTIGUARD_ALNS_MIP` only, running 30 deterministic SplitMix64 seeds (`1..30`) sequentially in a single process across all 5 instances under a 3,000 ms wall-clock budget with `stop_on_bks=False` so search stops only on the time limit or proven lower bound (sample standard deviation uses `ddof=1`), yielding a 0.92% mean gap to BKS. This evaluates ALNS-MIP seed variance independently and is not an equal-budget multi-seed statistical comparison against 1-seed OR-Tools.
 - **Drift Testing**: Two-sample KS p-values are bounded away from exact `0.0` (numeric floor `1e-6`, formatted as `< 1e-6`). For hourly OPSD series, a deterministic 24-hour non-overlapping block-bootstrap KS test (`B = 1000`, seed 42) is computed alongside explicit `autocorrelation_caveat` metadata.
 - **Measured Environment**: Linux x86_64 (`Intel(R) Xeon(R) CPU @ 2.00GHz`, 4 logical cores, 15.64 GB RAM), Python 3.12.16, OR-Tools 9.15.6755, NumPy 2.6.0, Pydantic 2.14.3.
 
@@ -63,7 +70,9 @@ Values below come from `web/public/data/benchmarks.json` and `web/public/data/mu
 | `dk_1_summer_2020` | `DK_1` | `PASS` | `GLOP` | `null` | `OPTIMAL` | 5,188,146.48 | 5,165,496.83 | 5,135,977.35 | 5,131,233.72 | 1.097% | 4,743.63 | 0.0e+00 |
 | `de_lu_raw_issues` | `DE_LU` | `FAIL` | `null` | `null` | `null` | BLOCKED | BLOCKED | BLOCKED | BLOCKED | N/A | N/A | N/A |
 
-### CVRPLIB Routing (Single-Seed CI Run)
+Reported OPSD cost savings (EUR 4,388,545 across the four 168h weeks) are historical backtesting results under simplified copperplate and price-taker model assumptions, not realized grid-operator savings.
+
+### CVRPLIB Routing (1-Seed CI Snapshot: ALNS-MIP 1,400 ms Cap vs OR-Tools 3,000 ms Cap)
 
 | Instance | Valid LB `max(HK, Radial)` | BKS | Greedy (Gap) | Local Search (Gap) | OR-Tools Best 3s (Gap) | OPTIGUARD_ALNS_MIP (Gap) | ALNS Time |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -73,9 +82,9 @@ Values below come from `web/public/data/benchmarks.json` and `web/public/data/mu
 | `X-n101-k25` | 22,070 | 27,591 | 41,944 (52.02%) | 31,377 (13.72%) | 29,768 (7.89%) | 27,630 (0.14%) | 1,113 ms |
 | `X-n115-k10` | 9,066 | 12,747 | 19,330 (51.64%) | 14,851 (16.51%) | 13,321 (4.50%) | 12,958 (1.66%) | 1,128 ms |
 
-Mean BKS gap across the 5 instances (1-seed CI snapshot): 0.93% for `OPTIGUARD_ALNS_MIP` versus 4.62% for OR-Tools Routing.
+Mean BKS gap across the 5 instances (1-seed CI snapshot): 0.93% for `OPTIGUARD_ALNS_MIP` (1,400 ms cap) versus 4.62% for Google OR-Tools Routing (3,000 ms cap).
 
-### CVRPLIB Routing (30-Seed Offline Run, 3-Second Budget, `stop_on_bks=False`)
+### CVRPLIB Routing (Separate 30-Seed Offline ALNS-MIP Stability Experiment, 3,000 ms Budget, `stop_on_bks=False`)
 
 | Instance | BKS | Valid LB | Mean Cost | Std Cost | Best Cost (Gap) | Worst Cost (Gap) | Mean Gap | Mean Runtime |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -85,7 +94,7 @@ Mean BKS gap across the 5 instances (1-seed CI snapshot): 0.93% for `OPTIGUARD_A
 | `X-n101-k25` | 27,591 | 22,070 | 27,920.30 | 202.71 | 27,595 (0.01%) | 28,174 (2.11%) | 1.19% | 2,956.9 ms |
 | `X-n115-k10` | 12,747 | 9,066 | 12,950.43 | 97.38 | 12,756 (0.07%) | 13,095 (2.73%) | 1.60% | 2,671.7 ms |
 
-Aggregate 30-seed metrics (150 feasible runs): mean BKS gap 0.92%, best-seed mean gap 0.02%, worst-seed mean gap 2.00%, mean runtime 2,748.8 ms.
+Aggregate 30-seed `OPTIGUARD_ALNS_MIP` stability metrics (150 feasible runs, 3,000 ms budget): mean BKS gap 0.92%, best-seed mean gap 0.02%, worst-seed mean gap 2.00%, mean runtime 2,748.8 ms. Reported as a separate ALNS-MIP stability experiment, not as an equal-budget multi-seed statistical comparison against 1-seed OR-Tools.
 
 ### Drift Monitor Summary
 
@@ -163,7 +172,7 @@ npm run build
 
 ## Limitations
 
-- **OPSD Grid Model**: The dispatch LP/MILP represents a single-node copperplate bidding zone without transmission constraints, generator ramp limits, minimum up/down times, or start-up costs. Battery arbitrage assumes price-taker behavior against historical day-ahead prices.
+- **OPSD Grid Model**: The dispatch LP/MILP represents a single-node copperplate bidding zone without transmission constraints, generator ramp limits, minimum up/down times, or start-up costs. Battery arbitrage assumes price-taker behavior against historical day-ahead prices, so reported cost savings (EUR 4,388,545 across the four 168h weeks) are historical backtesting results rather than realized grid-operator savings.
 - **CBC+GLOP KKT Scope**: When negative prices trigger `CBC+GLOP`, `lp_kkt_gap_eur` certifies strong duality for the continuous LP subproblem with CBC binary modes fixed. If CBC terminates at `FEASIBLE` due to a time limit, global MILP optimality is not certified and overall status is reported as `FEASIBLE`.
 - **CVRP Lower Bound Tightness**: `max(lb_held_karp, lb_radial)` is mathematically valid (`<= BKS` on all instances) but leaves a 20% to 32% relaxation gap on the benchmark set because capacity-cut separation (rounded capacity inequalities) is not implemented. The bound is suitable for sanity verification rather than proving optimality on medium-to-large instances.
 - **CVRP Heuristic Scope and Hardware Sensitivity**: Both OR-Tools Routing and `OPTIGUARD_ALNS_MIP` are wall-clock budgeted metaheuristics. Solution quality depends on CPU single-thread throughput, and `OPTIGUARD_ALNS_MIP` is implemented in pure Python rather than compiled C++, so iteration counts per second vary across machines.
@@ -182,3 +191,8 @@ The frontend exports static HTML, CSS, JS, and JSON assets with no server runtim
    - **Build output directory**: `out`
 3. Add environment variable `NODE_VERSION=22`.
 4. Deploy. Static routes resolve at `/`, `/logistics/`, `/energy/`, `/drift/`, `/playground/`, and `/methodology/`.
+
+## License
+
+- **Code**: Released under the [MIT License](LICENSE) (Copyright (c) 2026 Walid Benzineb).
+- **OPSD Data**: Open Power System Data Time Series (version 2020-10-06) extracts in `data/real/opsd/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

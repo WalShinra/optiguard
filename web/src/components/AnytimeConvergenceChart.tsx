@@ -208,16 +208,18 @@ export function AnytimeConvergenceChart({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-            HYBRID ALNS-MIP &amp; OR-TOOLS ROUTING · {formatNumber(profile.time_limit_ms)} MS WALL-CLOCK BUDGET
+            1-SEED CI SNAPSHOT · ALNS-MIP (1,400 MS CAP) &amp; OR-TOOLS ({formatNumber(profile.time_limit_ms)} MS CAP)
           </div>
           <h2 className="font-serif text-[26px] font-normal text-ink sm:text-3xl">
             Anytime Convergence Profile
           </h2>
           <p className="text-xs text-graphite">
-            Real incumbent route distance versus elapsed search time (ms) across
-            all four plotted solvers: OptiGuard ALNS-MIP plus three OR-Tools
-            local search metaheuristics (Guided Local Search, Simulated
-            Annealing, and Tabu Search) against published BKS.
+            Incumbent route distance versus elapsed search time (ms) in the
+            1-seed CI snapshot: OPTIGUARD_ALNS_MIP under a 1,400 ms cap
+            alongside three Google OR-Tools metaheuristics (Guided Local
+            Search, Simulated Annealing, and Tabu Search) under a 3,000 ms cap
+            each, averaging 0.93% vs 4.62% mean gap to BKS across the 5
+            instances.
           </p>
         </div>
 

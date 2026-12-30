@@ -329,8 +329,9 @@ export function OverviewLedger({ opsdRows, cvrpRows }: OverviewLedgerProps) {
                       <div>{row.instance}</div>
                       {row.solver_backend && (
                         <div className="mt-0.5 font-mono text-[10px] font-normal text-graphite">
-                          {row.solver_backend}
-                          {row.kkt_certified ? " · KKT 0-gap" : ""}
+                          {row.cbc_status
+                            ? `CBC MILP ${row.cbc_status} · GLOP LP KKT 0-gap`
+                            : `${row.solver_backend}${row.kkt_certified ? " · LP KKT 0-gap" : ""}`}
                         </div>
                       )}
                     </th>

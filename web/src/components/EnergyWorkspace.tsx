@@ -831,6 +831,13 @@ export function EnergyWorkspace({ report }: EnergyWorkspaceProps) {
                 </div>
               </div>
             </div>
+
+            <p className="border-t border-ink/15 pt-3 text-xs leading-relaxed text-graphite">
+              Model scope: Reported OPSD cost savings (EUR 4,388,545 across the
+              four 168h weeks) are historical backtesting results under
+              simplified copperplate and price-taker model assumptions, not
+              realized grid-operator savings.
+            </p>
           </div>
         )}
       </header>

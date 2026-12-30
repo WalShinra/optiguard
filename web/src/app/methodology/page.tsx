@@ -514,7 +514,11 @@ export default function MethodologyPage() {
           Each 168-hour bidding zone week is formulated as a linear program
           solved with Google OR-Tools GLOP. The model schedules hourly thermal
           generation and grid-scale battery storage to minimize total dispatch
-          cost against real ENTSO-E load, solar, wind, and day-ahead prices.
+          cost against historical ENTSO-E load, solar, wind, and day-ahead
+          prices. Reported OPSD cost savings (EUR 4,388,545 across the four
+          168h weeks) are historical backtesting results under simplified
+          copperplate and price-taker model assumptions, not realized
+          grid-operator savings.
         </p>
 
         <div className="grid gap-8 lg:grid-cols-12">
@@ -730,9 +734,10 @@ export default function MethodologyPage() {
               Metaheuristic &amp; Hybrid Matheuristic Protocol
             </h3>
             <p className="text-xs leading-relaxed text-graphite">
-              For each Set A and Set X instance, OptiGuard benchmarks three
-              OR-Tools Routing metaheuristics (3,000 ms each) alongside its
-              custom deterministic hybrid solver:
+              In the 1-seed CI snapshot for each Set A and Set X instance,
+              OptiGuard runs OPTIGUARD_ALNS_MIP under a 1,400 ms cap alongside
+              three Google OR-Tools Routing metaheuristics under a 3,000 ms cap
+              each (0.93% vs 4.62% mean gap to BKS across the 5 instances):
             </p>
             <ul className="space-y-2 border-y border-ink/15 py-3 font-mono text-xs text-ink">
               <li>
@@ -935,20 +940,23 @@ export default function MethodologyPage() {
               CVRP Single-Seed CI Snapshot
             </h3>
             <p className="text-xs leading-relaxed text-graphite">
-              Benchmarks 1 deterministic seed for OPTIGUARD_ALNS_MIP alongside
-              three OR-Tools Routing metaheuristics (Guided Local Search,
-              Simulated Annealing, Tabu Search) at 3,000 ms each. Valid lower
-              bounds combine Held-Karp k-forest ascent and the EUC_2D-adjusted
-              radial flow bound via max(lb_held_karp, lb_radial).
+              Runs 1 deterministic seed of OPTIGUARD_ALNS_MIP under a 1,400 ms
+              cap and three Google OR-Tools Routing metaheuristics (Guided Local
+              Search, Simulated Annealing, Tabu Search) under a 3,000 ms cap
+              each, yielding 0.93% vs 4.62% mean gap to BKS across the 5
+              instances. Valid lower bounds combine Held-Karp k-forest ascent
+              and the EUC_2D-adjusted radial flow bound via max(lb_held_karp,
+              lb_radial).
             </p>
           </div>
 
           <div className="space-y-2 lg:px-5">
             <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
-              CVRP 30-Seed Offline Evaluation
+              CVRP 30-Seed Offline ALNS-MIP Stability
             </h3>
             <p className="text-xs leading-relaxed text-graphite">
-              Evaluates {multiseedStats?.solver_parameters.num_seeds ?? 30}{" "}
+              Separate offline stability experiment for OPTIGUARD_ALNS_MIP only,
+              evaluating {multiseedStats?.solver_parameters.num_seeds ?? 30}{" "}
               deterministic{" "}
               {multiseedStats?.solver_parameters.rng_algorithm ?? "SplitMix64"}{" "}
               seeds (1 to {multiseedStats?.solver_parameters.num_seeds ?? 30})
@@ -961,7 +969,9 @@ export default function MethodologyPage() {
               <code className="font-mono text-[11px] text-ink">
                 stop_on_bks=False
               </code>{" "}
-              and sample standard deviation (ddof=1).
+              and sample standard deviation (ddof=1), averaging 0.92% gap to
+              BKS. Reported for ALNS-MIP seed stability, not as an equal-budget
+              multi-seed statistical comparison against 1-seed OR-Tools.
             </p>
           </div>
 
@@ -1011,8 +1021,11 @@ export default function MethodologyPage() {
             <p className="text-xs leading-relaxed text-graphite">
               The OPSD formulation models a single-node copperplate bidding zone
               with price-taker storage arbitrage against historical day-ahead
-              prices. It omits AC-OPF and DC power flow line limits, bus voltage
-              angles, generator ramp-rate limits, minimum up/down times,
+              prices. Reported cost savings (EUR 4,388,545 across the four 168h
+              weeks) are historical backtesting results under these simplified
+              model assumptions, not realized grid-operator savings. The model
+              omits AC-OPF and DC power flow line limits, bus voltage angles,
+              generator ramp-rate limits, minimum up/down times,
               startup/shutdown costs, and spinning reserve constraints.
             </p>
             <p className="border-l-2 border-ink/25 pl-3 text-xs leading-relaxed text-graphite">

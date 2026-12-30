@@ -187,18 +187,20 @@ export default function OverviewPage() {
         <div className="flex flex-col justify-between lg:col-span-4 lg:border-r lg:border-ink/15 lg:pr-8">
           <div>
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-              OPSD SAVINGS ({validOpsdWeeks} REAL 168H WEEKS)
+              OPSD BACKTEST SAVINGS ({validOpsdWeeks} 168H WEEKS)
             </div>
             <div className="mt-3 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums text-ink">
               {formatEur(totalOpsdSavingsEur)}
             </div>
           </div>
           <p className="mt-6 text-xs leading-relaxed text-graphite tabular-nums">
-            KKT-certified GLOP and CBC+GLOP dispatch vs greedy baseline across{" "}
-            {validOpsdWeeks} real ENTSO-E weeks, including{" "}
-            <strong className="font-medium text-ink">de_lu_spring_neg_2020</strong>{" "}
-            (18 negative-price hours down to -83.94 EUR/MWh) and 24h rolling MPC
-            regret valuation.
+            Historical backtesting vs greedy baseline across {validOpsdWeeks}{" "}
+            ENTSO-E weeks under simplified copperplate and price-taker
+            assumptions, not realized grid-operator savings (including{" "}
+            <strong className="font-medium text-ink">de_lu_spring_neg_2020</strong>
+            , 18 negative-price hours down to -83.94 EUR/MWh). LP optimality
+            certified through KKT strong duality; MILP optimality independently
+            verified by CBC.
           </p>
         </div>
 
@@ -206,20 +208,22 @@ export default function OverviewPage() {
         <div className="flex flex-col justify-between lg:col-span-3 lg:border-r lg:border-ink/15 lg:px-8">
           <div>
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-graphite">
-              MEAN CVRP GAP TO BKS (5 INSTANCES)
+              MEAN CVRP GAP TO BKS (1-SEED CI)
             </div>
             <div className="mt-3 font-serif text-5xl font-normal leading-none tracking-[-0.02em] tabular-nums text-forest">
               {formatGapPct(meanAlnsGap)}
             </div>
           </div>
           <p className="mt-6 text-xs leading-relaxed text-graphite tabular-nums">
-            OptiGuard{" "}
-            <strong className="font-medium text-ink">ALNS-MIP</strong> mean gap
-            across Set A and Set X vs Google{" "}
+            1-seed CI snapshot across 5 Set A and Set X instances:{" "}
+            <strong className="font-medium text-ink">OPTIGUARD_ALNS_MIP</strong>{" "}
+            (1,400 ms cap) vs Google{" "}
             <strong className="font-medium text-ink">
-              OR-Tools ({formatGapPct(meanOrtoolsGap)})
-            </strong>{" "}
-            under a 3.0s budget, certified against Held-Karp lower bounds.
+              OR-Tools ({formatGapPct(meanOrtoolsGap)}, 3,000 ms cap)
+            </strong>
+            , checked against Held-Karp and radial lower bounds. Separate
+            offline 30-seed ALNS-MIP stability run (3,000 ms budget): 0.92% mean
+            gap.
           </p>
         </div>
 

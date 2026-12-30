@@ -20,6 +20,10 @@ dev = [
     "pytest>=8.0,<10.0",
 ]
 
+[project.urls]
+Homepage = "https://optiguard-eo9.pages.dev/"
+Repository = "https://github.com/WalShinra/optiguard"
+
 [project.scripts]
 optiguard = "optiguard.cli:main"
 

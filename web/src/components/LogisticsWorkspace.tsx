@@ -1308,13 +1308,30 @@ export function LogisticsWorkspace({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1">
               <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-cobalt">
-                OFFLINE MULTI-SEED EVALUATION · {multiseedStats.solver_parameters.num_seeds} SEEDS ({multiseedStats.solver_parameters.rng_algorithm})
+                OFFLINE ALNS-MIP STABILITY EXPERIMENT · {multiseedStats.solver_parameters.num_seeds} SEEDS ({multiseedStats.solver_parameters.rng_algorithm})
               </div>
               <h2 className="font-serif text-[26px] font-normal text-ink sm:text-3xl">
-                30-Seed Experimental Summary
+                30-Seed ALNS-MIP Stability Summary
               </h2>
               <p className="max-w-[76ch] text-xs leading-relaxed text-graphite">
-                {multiseedStats.protocol.description}
+                Separate offline stability experiment for{" "}
+                <code className="font-mono text-[11px] text-ink">
+                  OPTIGUARD_ALNS_MIP
+                </code>{" "}
+                only across {multiseedStats.solver_parameters.num_seeds}{" "}
+                deterministic {multiseedStats.solver_parameters.rng_algorithm}{" "}
+                seeds under a{" "}
+                {formatNumber(multiseedStats.solver_parameters.time_limit_ms)}{" "}
+                ms budget (
+                <code className="font-mono text-[11px] text-ink">
+                  stop_on_bks=False
+                </code>
+                ; {formatGapPct(multiseedStats.aggregate.mean_gap_to_bks_pct)}{" "}
+                mean gap to BKS). This measures ALNS-MIP seed variance
+                independently of the 1-seed CI snapshot (1,400 ms ALNS-MIP cap
+                vs 3,000 ms OR-Tools cap, 0.93% vs 4.62% mean gap) and is not
+                an equal-budget multi-seed statistical comparison against
+                OR-Tools.
               </p>
             </div>
             <div className="font-mono text-xs tabular-nums text-graphite">
